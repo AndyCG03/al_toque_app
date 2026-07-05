@@ -1,12 +1,18 @@
 // lib/app.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
+import 'package:tasas_eltoque/core/cubit/history_cubit.dart';
+import 'package:tasas_eltoque/core/models/rate_model.dart';
 import 'package:tasas_eltoque/core/services/api_service.dart';
 import 'package:tasas_eltoque/core/services/local_storage_service.dart';
+import 'package:tasas_eltoque/core/services/widget_service.dart';
 import 'package:tasas_eltoque/core/theme/app_theme.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:tasas_eltoque/core/theme/theme_cubit.dart';
 import 'package:tasas_eltoque/features/calculator/presentation/screens/calculator_screen.dart';
+import 'package:tasas_eltoque/features/graph/presentation/screens/graph_screen.dart';
 import 'package:tasas_eltoque/features/rates/presentation/screens/rates_screen.dart';
 import 'package:tasas_eltoque/features/settings/presentation/screens/settings_screen.dart';
 
@@ -30,6 +36,9 @@ class TasasApp extends StatelessWidget {
             apiService: ApiService(),
             localStorage: localStorage,
           ),
+        ),
+        BlocProvider<HistoryCubit>(
+          create: (_) => HistoryCubit(apiService: ApiService()),
         ),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
@@ -59,13 +68,44 @@ class _HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<_HomeScreen> {
   int _selectedIndex = 0;
+  StreamSubscription<RatesState>? _ratesSub;
+  StreamSubscription<ThemeMode>? _themeSub;
+  RateModel? _lastRates;
 
-  // Usar IndexedStack para mantener el estado de cada pantalla
   static final List<Widget> _screens = const [
     RatesScreen(),
     CalculatorScreen(),
+    GraphScreen(),
     SettingsScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final themeCubit = context.read<ThemeCubit>();
+    WidgetService.onRefresh = () {
+      context.read<RatesCubit>().fetchRates();
+    };
+    _ratesSub = context.read<RatesCubit>().stream.listen((state) {
+      if (state is RatesLoaded) {
+        _lastRates = state.data;
+        WidgetService.updateWidget(state.data, isDark: themeCubit.isDark, apiKey: dotenv.env['API_KEY'] ?? '');
+      }
+    });
+    _themeSub = themeCubit.stream.listen((_) {
+      if (_lastRates != null) {
+        WidgetService.updateWidget(_lastRates!, isDark: themeCubit.isDark);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ratesSub?.cancel();
+    _themeSub?.cancel();
+    WidgetService.onRefresh = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +138,11 @@ class _HomeScreenState extends State<_HomeScreen> {
             icon: Icon(Icons.calculate_outlined),
             selectedIcon: Icon(Icons.calculate_rounded),
             label: 'Calculadora',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.show_chart_outlined),
+            selectedIcon: Icon(Icons.show_chart_rounded),
+            label: 'Gráfica',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

@@ -36,10 +36,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     if (_rates == null || _rates!.date != data.date) {
       setState(() {
         _rates = data;
-        _availableCurrencies = ['CUP', ...data.tasas.keys.toList()];
-        // Validar que las monedas seleccionadas existan
+
+        final allowed = ['CUP', 'USD', 'EUR', 'MLC'];
+        _availableCurrencies = allowed
+            .where((c) => c == 'CUP' || data.tasas.containsKey(c))
+            .toList();
+
         if (!_availableCurrencies.contains(_sourceCurrency)) {
-          _sourceCurrency = _availableCurrencies.length > 1 ? _availableCurrencies[1] : 'CUP';
+          _sourceCurrency = _availableCurrencies.length > 1
+              ? _availableCurrencies[1]
+              : 'CUP';
         }
         if (!_availableCurrencies.contains(_targetCurrency)) {
           _targetCurrency = 'CUP';
@@ -433,11 +439,7 @@ class _CurrencyOption extends StatelessWidget {
     'CUP': 'Peso Cubano',
     'USD': 'Dólar Estadounidense',
     'MLC': 'Moneda Libre de Conversión',
-    'USDT_TRC20': 'Tether (USDT) TRC-20',
-    'TRX': 'TRON',
-    'BTC': 'Bitcoin',
-    'ECU': 'Euro',
-    'BNB': 'Binance Coin',
+    'EUR': 'Euro',
   };
 
   @override

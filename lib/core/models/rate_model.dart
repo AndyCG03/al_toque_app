@@ -28,11 +28,23 @@ class RateModel extends HiveObject {
   factory RateModel.fromJson(Map<String, dynamic> json) {
     final model = RateModel();
     final rawTasas = json['tasas'] as Map<String, dynamic>;
-    model.tasas = rawTasas.map((key, value) => MapEntry(key, (value as num).toDouble()));
-    model.date = json['date'] as String;
-    model.hour = json['hour'] as int;
-    model.minutes = json['minutes'] as int;
-    model.seconds = json['seconds'] as int;
+    model.tasas = rawTasas.map((key, value) {
+      final normalizedKey = key == 'ECU' ? 'EUR' : key;
+      return MapEntry(normalizedKey, (value as num).toDouble());
+    });
+    final fechaStr = json['fecha'] as String?;
+    if (fechaStr != null) {
+      final fecha = DateTime.parse(fechaStr);
+      model.date = '${fecha.year}-${fecha.month.toString().padLeft(2, '0')}-${fecha.day.toString().padLeft(2, '0')}';
+      model.hour = fecha.hour;
+      model.minutes = fecha.minute;
+      model.seconds = fecha.second;
+    } else {
+      model.date = json['date'] as String? ?? '';
+      model.hour = json['hour'] as int? ?? 0;
+      model.minutes = json['minutes'] as int? ?? 0;
+      model.seconds = json['seconds'] as int? ?? 0;
+    }
     model.fetchedAt = DateTime.now();
     return model;
   }

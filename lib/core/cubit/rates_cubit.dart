@@ -45,29 +45,16 @@ class RatesCubit extends Cubit<RatesState> {
       await _localStorage.saveRates(data);
       emit(RatesLoaded(data: data, isFromCache: false));
     } on ApiException catch (e) {
-      String message;
-
-      // Si el error es de conexión
-      if (e.statusCode == 0 &&
-          (e.message.contains('conexión') || e.message.contains('Tiempo de conexión'))) {
-        message =
-        'No se pudo conectar a la API. Revisa tu conexión a internet o activa un VPN.';
-      } else {
-        message = e.message; // cualquier otro error de API
-      }
-
       if (cached != null) {
-        emit(RatesError(message: message, cachedData: cached));
+        emit(RatesError(message: e.message, cachedData: cached));
       } else {
-        emit(RatesError(message: message));
+        emit(RatesError(message: e.message));
       }
     } catch (e) {
-      final msg =
-          'Error inesperado. ${cached == null ? 'Si no tienes conexión, intenta activar un VPN.' : ''}';
       if (cached != null) {
-        emit(RatesError(message: msg, cachedData: cached));
+        emit(RatesError(message: 'No se pudo conectar con la API', cachedData: cached));
       } else {
-        emit(RatesError(message: msg));
+        emit(RatesError(message: 'No se pudo conectar con la API'));
       }
     }
   }

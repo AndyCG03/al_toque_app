@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:tasas_eltoque/app.dart';
 import 'package:tasas_eltoque/core/models/rate_model.dart';
 import 'package:tasas_eltoque/core/services/local_storage_service.dart';
+import 'package:tasas_eltoque/core/services/widget_service.dart';
 import 'package:tasas_eltoque/core/theme/theme_cubit.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -31,6 +32,8 @@ Future<void> main() async {
 
   final themeCubit = ThemeCubit();
   await themeCubit.init();
+
+  WidgetService.init();
 
   // ─── Lanzar app ───────────────────────────────────────────
   runApp(

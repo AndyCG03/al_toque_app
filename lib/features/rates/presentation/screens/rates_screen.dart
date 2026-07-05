@@ -144,75 +144,49 @@ class _RatesScreenState extends State<RatesScreen> {
     return _buildRatesList(context, data);
   }
 
+  final List<String> _allowedCurrencies = ['USD', 'EUR', 'MLC'];
+
   Widget _buildRatesList(BuildContext context, RateModel data) {
     final theme = Theme.of(context);
 
-    // Definir el orden de las monedas
-    final fiatOrder = ['USD', 'ECU', 'MLC'];
-    final cryptoOrder = ['USDT_TRC20', 'TRX', 'BNB'];
+    final entries = data.tasas.entries
+        .where((entry) => _allowedCurrencies.contains(entry.key))
+        .toList();
 
-    // Separar monedas fiat y crypto (excluir BTC)
-    final fiatEntries = <MapEntry<String, double>>[];
-    final cryptoEntries = <MapEntry<String, double>>[];
-
-    for (final entry in data.tasas.entries) {
-      if (entry.key == 'BTC') continue; // Excluir Bitcoin
-
-      if (fiatOrder.contains(entry.key)) {
-        fiatEntries.add(entry);
-      } else if (cryptoOrder.contains(entry.key)) {
-        cryptoEntries.add(entry);
-      }
+    if (entries.isEmpty) {
+      return Center(
+        child: Column(
+          children: [
+            Icon(
+              Icons.info_outline,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No hay tasas disponibles',
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      );
     }
 
-    // Ordenar según el orden definido
-    fiatEntries.sort((a, b) => fiatOrder.indexOf(a.key).compareTo(fiatOrder.indexOf(b.key)));
-    cryptoEntries.sort((a, b) => cryptoOrder.indexOf(a.key).compareTo(cryptoOrder.indexOf(b.key)));
+    entries.sort((a, b) {
+      final order = ['USD', 'EUR', 'MLC'];
+      final aIndex = order.indexOf(a.key);
+      final bIndex = order.indexOf(b.key);
+      if (aIndex == -1) return 1;
+      if (bIndex == -1) return -1;
+      return aIndex.compareTo(bIndex);
+    });
 
     return Column(
       children: [
-        // Monedas Fiat
-        ...fiatEntries.mapIndexed((index, entry) {
+        ...entries.mapIndexed((index, entry) {
           return AnimatedOpacity(
             opacity: 1.0,
             duration: Duration(milliseconds: 300 + (index * 60)),
-            child: _RateCard(
-              currency: entry.key,
-              rate: entry.value,
-            ),
-          );
-        }).toList(),
-
-        // Separador si hay criptomonedas
-        if (cryptoEntries.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Expanded(child: Divider(color: theme.colorScheme.outline)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'CRIPTOMONEDAS',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-                Expanded(child: Divider(color: theme.colorScheme.outline)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-        ],
-
-        // Criptomonedas
-        ...cryptoEntries.mapIndexed((index, entry) {
-          return AnimatedOpacity(
-            opacity: 1.0,
-            duration: Duration(milliseconds: 300 + ((fiatEntries.length + index) * 60)),
             child: _RateCard(
               currency: entry.key,
               rate: entry.value,
@@ -226,7 +200,7 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget _buildLoadingShimmer(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      children: List.generate(5, (index) => _ShimmerCard(theme: theme)),
+      children: List.generate(3, (index) => _ShimmerCard(theme: theme)),
     );
   }
 
@@ -264,29 +238,27 @@ class _RateCard extends StatelessWidget {
   final String currency;
   final double rate;
 
-  const _RateCard({required this.currency, required this.rate});
+  const _RateCard({
+    required this.currency,
+    required this.rate,
+  });
 
   static const Map<String, String> _currencyNames = {
     'USD': 'Dólar Estadounidense',
     'EUR': 'Euro',
     'MLC': 'Moneda Libre Convertible',
-    'USDT_TRC20': 'Tether (USDT) TRC-20',
-    'TRX': 'TRON',
-    'BNB': 'Binance Coin',
   };
 
   static const Map<String, String> _currencySymbols = {
     'USD': '\$',
     'EUR': '€',
     'MLC': 'MLC',
-    'USDT_TRC20': 'USDT',
-    'TRX': 'TRX',
-    'BNB': 'BNB',
   };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     final name = _currencyNames[currency] ?? currency;
     final symbol = _currencySymbols[currency] ?? currency;
 
@@ -342,7 +314,6 @@ class _RateCard extends StatelessWidget {
   }
 
   Widget _currencyIcon(String currency, ThemeData theme) {
-    final isDark = theme.brightness == Brightness.dark;
     final bgColor = theme.colorScheme.primaryContainer;
     final textColor = theme.colorScheme.primary;
 
@@ -462,7 +433,8 @@ class _ShimmerCardState extends State<_ShimmerCard> with SingleTickerProviderSta
   }
 }
 
-// Utility extension
+// ─── EXTENSIONES ─────────────────────────────────────────────────────────────
+
 extension IterableIndexed<T> on Iterable<T> {
   Iterable<R> mapIndexed<R>(R Function(int index, T element) f) {
     var index = 0;
