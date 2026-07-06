@@ -16,7 +16,8 @@ class RatesLoading extends RatesState {
 class RatesLoaded extends RatesState {
   final RateModel data;
   final bool isFromCache;
-  RatesLoaded({required this.data, this.isFromCache = false});
+  final RateModel? previousRates;
+  RatesLoaded({required this.data, this.isFromCache = false, this.previousRates});
 }
 
 class RatesError extends RatesState {
@@ -42,8 +43,13 @@ class RatesCubit extends Cubit<RatesState> {
 
     try {
       final data = await _apiService.fetchRates();
+      // Guardar tasas anteriores antes de sobrescribir
+      if (cached != null) {
+        await _localStorage.savePreviousRates(cached);
+      }
       await _localStorage.saveRates(data);
-      emit(RatesLoaded(data: data, isFromCache: false));
+      final previous = _localStorage.getPreviousRates();
+      emit(RatesLoaded(data: data, isFromCache: false, previousRates: previous));
     } on ApiException catch (e) {
       if (cached != null) {
         emit(RatesError(message: e.message, cachedData: cached));

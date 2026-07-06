@@ -1,6 +1,10 @@
 // lib/features/rates/presentation/screens/rates_screen.dart
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
 import 'package:tasas_eltoque/core/models/rate_model.dart';
 import 'package:tasas_eltoque/core/theme/app_theme.dart';
@@ -13,10 +17,37 @@ class RatesScreen extends StatefulWidget {
 }
 
 class _RatesScreenState extends State<RatesScreen> {
+  final GlobalKey _captureKey = GlobalKey();
+  bool _sharing = false;
+
   @override
   void initState() {
     super.initState();
     context.read<RatesCubit>().fetchRates();
+  }
+
+  Future<void> _shareRates() async {
+    setState(() => _sharing = true);
+    try {
+      final boundary = _captureKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+
+      final dir = Directory.systemTemp;
+      final file = File('${dir.path}/tasas.png');
+      await file.writeAsBytes(byteData.buffer.asUint8List());
+
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'Tasas de Cambio - alTOQUE',
+      );
+    } catch (_) {
+      // Ignorar errores de share
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   @override
@@ -35,7 +66,14 @@ class _RatesScreenState extends State<RatesScreen> {
                   delegate: SliverChildListDelegate([
                     _buildHeader(context, state),
                     const SizedBox(height: 16),
-                    _buildContent(context, state),
+                    RepaintBoundary(
+                      key: _captureKey,
+                      child: _buildContent(context, state),
+                    ),
+                    if (state is RatesLoaded || (state is RatesLoading && state.cachedData != null) || (state is RatesError && state.cachedData != null)) ...[
+                      const SizedBox(height: 12),
+                      _buildShareButton(context),
+                    ],
                   ]),
                 ),
               ),
@@ -141,12 +179,14 @@ class _RatesScreenState extends State<RatesScreen> {
       return _buildEmptyState(context);
     }
 
-    return _buildRatesList(context, data);
+    RateModel? previous;
+    if (state is RatesLoaded) previous = state.previousRates;
+    return _buildRatesList(context, data, previousRates: previous);
   }
 
   final List<String> _allowedCurrencies = ['USD', 'EUR', 'MLC'];
 
-  Widget _buildRatesList(BuildContext context, RateModel data) {
+  Widget _buildRatesList(BuildContext context, RateModel data, {RateModel? previousRates}) {
     final theme = Theme.of(context);
 
     final entries = data.tasas.entries
@@ -184,12 +224,14 @@ class _RatesScreenState extends State<RatesScreen> {
     return Column(
       children: [
         ...entries.mapIndexed((index, entry) {
+          final prevValue = previousRates?.tasas[entry.key];
           return AnimatedOpacity(
             opacity: 1.0,
             duration: Duration(milliseconds: 300 + (index * 60)),
             child: _RateCard(
               currency: entry.key,
               rate: entry.value,
+              previousRate: prevValue,
             ),
           );
         }).toList(),
@@ -230,6 +272,29 @@ class _RatesScreenState extends State<RatesScreen> {
       ),
     );
   }
+
+  Widget _buildShareButton(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _sharing ? null : _shareRates,
+        icon: _sharing
+            ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
+              )
+            : const Icon(Icons.share_rounded, size: 18),
+        label: Text(_sharing ? 'Generando captura…' : 'Compartir captura'),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+          foregroundColor: theme.colorScheme.primary,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+        ),
+      ),
+    );
+  }
 }
 
 // ─── RATE CARD ───────────────────────────────────────────────────────────────
@@ -237,10 +302,12 @@ class _RatesScreenState extends State<RatesScreen> {
 class _RateCard extends StatelessWidget {
   final String currency;
   final double rate;
+  final double? previousRate;
 
   const _RateCard({
     required this.currency,
     required this.rate,
+    this.previousRate,
   });
 
   static const Map<String, String> _currencyNames = {
@@ -293,12 +360,30 @@ class _RateCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    '${rate.toStringAsFixed(2)} CUP',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (previousRate != null && previousRate != rate)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Icon(
+                            rate > previousRate!
+                                ? Icons.arrow_upward_rounded
+                                : Icons.arrow_downward_rounded,
+                            size: 16,
+                            color: rate > previousRate!
+                                ? AppColors.positiveColor
+                                : AppColors.negativeColor,
+                          ),
+                        ),
+                      Text(
+                        '${rate.toStringAsFixed(2)} CUP',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                   Text(
                     'por 1 $symbol',
