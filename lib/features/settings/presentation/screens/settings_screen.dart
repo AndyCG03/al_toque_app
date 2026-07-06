@@ -279,7 +279,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Tasas elTOQUE', style: theme.textTheme.titleMedium),
-                    Text('v1.0.0', style: theme.textTheme.labelSmall),
+                    Text('v1.1.0', style: theme.textTheme.labelSmall),
                   ],
                 ),
               ],
@@ -307,6 +307,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Los valores mostrados son referenciales y no constituyen una oferta '
               'de compra o venta. elTOQUE no es responsable del uso que hagas de estos datos.',
               style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 16),
+            Text(
+              'Desarrollador',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ing. Andy Clemente',
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
             ),
           ],
         ),

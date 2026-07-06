@@ -27,6 +27,16 @@ class MainActivity : FlutterActivity() {
                     triggerWidgetUpdate()
                     result.success(true)
                 }
+                "getWidgetRates" -> {
+                    val prefs = getSharedPreferences("widget_data", Context.MODE_PRIVATE)
+                    val data = mapOf(
+                        "usd" to (prefs.getString("usd", "...") ?: "..."),
+                        "eur" to (prefs.getString("eur", "...") ?: "..."),
+                        "mlc" to (prefs.getString("mlc", "...") ?: "..."),
+                        "timestamp" to prefs.getLong("last_widget_refresh", 0L)
+                    )
+                    result.success(data)
+                }
                 else -> result.notImplemented()
             }
         }
