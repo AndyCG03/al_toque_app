@@ -312,13 +312,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Divider(height: 1),
             const SizedBox(height: 16),
             Text(
-              'Desarrollador',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Ing. Andy Clemente',
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+              'Desarrollado por Ing. Andy Clemente',
+              style: theme.textTheme.bodySmall,
             ),
           ],
         ),
