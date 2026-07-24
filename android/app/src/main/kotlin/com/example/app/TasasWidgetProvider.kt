@@ -165,8 +165,8 @@ class TasasWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         try {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val apiKey = prefs.getString("api_key", "") ?: ""
             if (apiKey.isEmpty()) return
 
@@ -211,12 +211,10 @@ class TasasWidgetProvider : AppWidgetProvider() {
             // Restaurar último valor conocido en vez de mostrar "---"
             val isDark = prefs.getBoolean("is_dark", false)
             val lastUsd = prefs.getString("usd", null)
-            if (lastUsd != null) {
-                val lastEur = prefs.getString("eur", "...") ?: "..."
-                val lastMlc = prefs.getString("mlc", "...") ?: "..."
-                appWidgetIds.forEach { id ->
-                    buildWidgetView(context, appWidgetManager, id, lastUsd, lastEur, lastMlc, isDark)
-                }
+            val lastEur = prefs.getString("eur", "...") ?: "..."
+            val lastMlc = prefs.getString("mlc", "...") ?: "..."
+            appWidgetIds.forEach { id ->
+                buildWidgetView(context, appWidgetManager, id, lastUsd ?: "...", lastEur, lastMlc, isDark)
             }
         }
     }
