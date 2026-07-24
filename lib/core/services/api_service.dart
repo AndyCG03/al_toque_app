@@ -68,8 +68,8 @@ class ApiService {
     _dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 10),
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 20),
         headers: {
           'Accept': 'application/json',
           'x-api-key': apiKey,
@@ -171,12 +171,31 @@ class ApiService {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
+        return ApiException(
+          statusCode: 0,
+          message: 'Tiempo de espera agotado. Revise su conexión.',
+        );
       case DioExceptionType.connectionError:
+        return ApiException(
+          statusCode: 0,
+          message: 'No se pudo obtener la información, revise su conexión.',
+        );
       case DioExceptionType.badResponse:
+        final code = e.response?.statusCode ?? 0;
+        if (code >= 500) {
+          return ApiException(
+            statusCode: code,
+            message: 'Error del servidor ($code). Intente más tarde.',
+          );
+        }
+        return ApiException(
+          statusCode: code,
+          message: 'No se pudo obtener la información, revise su conexión.',
+        );
       default:
         return ApiException(
           statusCode: e.response?.statusCode ?? 0,
-          message: 'No se pudo conectar con la API',
+          message: 'No se pudo obtener la información, revise su conexión.',
         );
     }
   }

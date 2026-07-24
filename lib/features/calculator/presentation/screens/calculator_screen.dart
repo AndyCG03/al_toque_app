@@ -362,10 +362,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           ),
           const SizedBox(height: 6),
           if (hasResult) ...[
-            Text(
-              _formatResult(resultValue),
-              style: theme.textTheme.displayMedium?.copyWith(
-                color: theme.colorScheme.primary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _formatResult(resultValue),
+                style: theme.textTheme.displayMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
             const SizedBox(height: 4),

@@ -35,9 +35,6 @@ Future<void> main() async {
 
   WidgetService.init();
 
-  // Sincronizar datos que el widget pudo haber refrescado mientras la app no estaba abierta
-  await WidgetService.importWidgetData(localStorage);
-
   // ─── Lanzar app ───────────────────────────────────────────
   runApp(
     TasasApp(

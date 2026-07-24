@@ -36,6 +36,18 @@ class _GraphScreenState extends State<GraphScreen> {
         );
   }
 
+  /// Filtra puntos consecutivos con el mismo valor para reducir ruido
+  List<HistoricalPoint> _deduplicate(List<HistoricalPoint> points) {
+    if (points.length < 2) return points;
+    final result = <HistoricalPoint>[points.first];
+    for (var i = 1; i < points.length; i++) {
+      if ((points[i].valor - result.last.valor).abs() > 0.0001) {
+        result.add(points[i]);
+      }
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -138,6 +150,7 @@ class _GraphScreenState extends State<GraphScreen> {
 
   Widget _buildContent(BuildContext context, HistoryLoaded state) {
     final theme = Theme.of(context);
+    final points = _deduplicate(state.points);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -153,20 +166,32 @@ class _GraphScreenState extends State<GraphScreen> {
                     style: theme.textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  Text('Inicio: ${state.variation!.valorInicial.toStringAsFixed(2)}'),
-                  Text('Final: ${state.variation!.valorFinal.toStringAsFixed(2)}'),
-                  Text('Absoluta: ${state.variation!.variacionAbsoluta.toStringAsFixed(2)}'),
-                  Text('Porcentual: ${state.variation!.variacionPorcentual.toStringAsFixed(2)}%'),
+                  Text(
+                    'Inicio: ${state.variation!.valorInicial.toStringAsFixed(2)}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'Final: ${state.variation!.valorFinal.toStringAsFixed(2)}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'Absoluta: ${state.variation!.variacionAbsoluta.toStringAsFixed(2)}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'Porcentual: ${state.variation!.variacionPorcentual.toStringAsFixed(2)}%',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
         ],
-        _buildChart(context, state.points),
+        _buildChart(context, points),
         const SizedBox(height: 8),
         Text(
-          'Puntos cargados: ${state.points.length}',
+          'Puntos cargados: ${state.points.length} — Mostrando: ${points.length}',
           style: theme.textTheme.bodySmall,
         ),
       ],
@@ -227,19 +252,25 @@ class _GraphScreenState extends State<GraphScreen> {
     final timeStr =
         '${point.fecha.hour.toString().padLeft(2, '0')}:${point.fecha.minute.toString().padLeft(2, '0')}';
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '${point.valor.toStringAsFixed(2)} CUP — $dateStr $timeStr',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: theme.colorScheme.primary,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '${point.valor.toStringAsFixed(2)} CUP — $dateStr $timeStr',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.primary,
+            ),
+          ),
         ),
       ),
     );

@@ -53,7 +53,7 @@ class HistoryCubit extends Cubit<HistoryState> {
     } on ApiException catch (e) {
       emit(HistoryError(e.message));
     } catch (e) {
-      emit(HistoryError('No se pudo cargar la gráfica: $e'));
+      emit(HistoryError('No se pudo obtener la información, revise su conexión.'));
     }
   }
 }

@@ -357,39 +357,60 @@ class _RateCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (previousRate != null && previousRate != rate)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(
-                            rate > previousRate!
-                                ? Icons.arrow_upward_rounded
-                                : Icons.arrow_downward_rounded,
-                            size: 16,
-                            color: rate > previousRate!
-                                ? AppColors.positiveColor
-                                : AppColors.negativeColor,
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (previousRate != null && previousRate != rate)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    rate > previousRate!
+                                        ? Icons.arrow_upward_rounded
+                                        : Icons.arrow_downward_rounded,
+                                    size: 16,
+                                    color: rate > previousRate!
+                                        ? AppColors.positiveColor
+                                        : AppColors.negativeColor,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '${rate > previousRate! ? '+' : '-'}${(rate - previousRate!).abs().toStringAsFixed(2)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: rate > previousRate!
+                                          ? AppColors.positiveColor
+                                          : AppColors.negativeColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Text(
+                            '${rate.toStringAsFixed(2)} CUP',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                      Text(
-                        '${rate.toStringAsFixed(2)} CUP',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                  Text(
-                    'por 1 $symbol',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ],
+                    ),
+                    Text(
+                      'por 1 $symbol',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

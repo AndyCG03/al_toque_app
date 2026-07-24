@@ -275,12 +275,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tasas elTOQUE', style: theme.textTheme.titleMedium),
-                    Text('v1.1.0', style: theme.textTheme.labelSmall),
-                  ],
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Tasas elTOQUE', style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
+                      Text('v1.2.1', style: theme.textTheme.labelSmall),
+                    ],
+                  ),
                 ),
               ],
             ),

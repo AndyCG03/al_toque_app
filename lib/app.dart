@@ -49,7 +49,7 @@ class TasasApp extends StatelessWidget {
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: themeMode,
-            home: const _HomeScreen(),
+            home: _HomeScreen(localStorage: localStorage),
           );
         },
       ),
@@ -60,7 +60,8 @@ class TasasApp extends StatelessWidget {
 // ─── HOME SCREEN con NavigationBar ───────────────────────────────────────────
 
 class _HomeScreen extends StatefulWidget {
-  const _HomeScreen({super.key});
+  final LocalStorageService localStorage;
+  const _HomeScreen({super.key, required this.localStorage});
 
   @override
   State<_HomeScreen> createState() => _HomeScreenState();
@@ -86,6 +87,11 @@ class _HomeScreenState extends State<_HomeScreen> {
     WidgetService.onRefresh = () {
       context.read<RatesCubit>().fetchRates();
     };
+    // Sincronizar datos del widget (post-frame porque el MethodChannel nativo
+    // se registra después de que la Activity arranca y configureFlutterEngine se ejecuta)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetService.importWidgetData(widget.localStorage);
+    });
     _ratesSub = context.read<RatesCubit>().stream.listen((state) {
       if (state is RatesLoaded) {
         _lastRates = state.data;
@@ -170,32 +176,37 @@ class _HomeScreenState extends State<_HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Logo / Título con iconos de Flutter
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.currency_exchange_rounded,
-                        color: theme.colorScheme.primary,
-                        size: 18,
+              Flexible(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.currency_exchange_rounded,
+                          color: theme.colorScheme.primary,
+                          size: 18,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'alTOQUE',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'alTOQUE',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               // Toggle oscuro/claro (parte superior derecha)
               InkWell(
