@@ -25,7 +25,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = context.read<RatesCubit>().state;
     setState(() {
       _hasCachedData = (state is RatesLoaded) ||
-          (state is RatesLoading && state.cachedData != null) ||
           (state is RatesError && state.cachedData != null);
     });
   }

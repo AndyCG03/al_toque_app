@@ -105,7 +105,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     return BlocListener<RatesCubit, RatesState>(
       listener: (context, state) {
         if (state is RatesLoaded) _updateRates(state.data);
-        else if (state is RatesLoading && state.cachedData != null) _updateRates(state.cachedData!);
         else if (state is RatesError && state.cachedData != null) _updateRates(state.cachedData!);
       },
       child: SingleChildScrollView(

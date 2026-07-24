@@ -54,12 +54,20 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget build(BuildContext context) {
     return BlocBuilder<RatesCubit, RatesState>(
       builder: (context, state) {
+        final isRefreshing = state is RatesLoaded && state.isRefreshing;
         return RefreshIndicator(
-          onRefresh: () => context.read<RatesCubit>().fetchRates(),
+          onRefresh: () => context.read<RatesCubit>().refresh(),
           color: Theme.of(context).colorScheme.primary,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              if (isRefreshing)
+                SliverToBoxAdapter(
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    backgroundColor: Colors.transparent,
+                  ),
+                ),
               SliverPadding(
                 padding: const EdgeInsets.all(20),
                 sliver: SliverList(
@@ -70,7 +78,7 @@ class _RatesScreenState extends State<RatesScreen> {
                       key: _captureKey,
                       child: _buildContent(context, state),
                     ),
-                    if (state is RatesLoaded || (state is RatesLoading && state.cachedData != null) || (state is RatesError && state.cachedData != null)) ...[
+                    if (state is RatesLoaded || (state is RatesError && state.cachedData != null)) ...[
                       const SizedBox(height: 12),
                       _buildShareButton(context),
                     ],
@@ -92,9 +100,6 @@ class _RatesScreenState extends State<RatesScreen> {
     if (state is RatesLoaded) {
       data = state.data;
       fromCache = state.isFromCache;
-    } else if (state is RatesLoading && state.cachedData != null) {
-      data = state.cachedData;
-      fromCache = true;
     } else if (state is RatesError && state.cachedData != null) {
       data = state.cachedData;
       fromCache = true;
@@ -166,21 +171,23 @@ class _RatesScreenState extends State<RatesScreen> {
   }
 
   Widget _buildContent(BuildContext context, RatesState state) {
-    if (state is RatesLoading && state.cachedData == null) {
+    if (state is RatesLoading) {
       return _buildLoadingShimmer(context);
     }
 
     RateModel? data;
-    if (state is RatesLoaded) data = state.data;
-    else if (state is RatesLoading) data = state.cachedData;
-    else if (state is RatesError) data = state.cachedData;
+    RateModel? previous;
+    if (state is RatesLoaded) {
+      data = state.data;
+      previous = state.previousRates;
+    } else if (state is RatesError) {
+      data = state.cachedData;
+    }
 
     if (data == null) {
       return _buildEmptyState(context);
     }
 
-    RateModel? previous;
-    if (state is RatesLoaded) previous = state.previousRates;
     return _buildRatesList(context, data, previousRates: previous);
   }
 

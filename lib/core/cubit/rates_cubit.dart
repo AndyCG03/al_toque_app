@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:tasas_eltoque/core/models/rate_model.dart';
 import 'package:tasas_eltoque/core/services/api_service.dart';
@@ -8,16 +7,19 @@ abstract class RatesState {}
 
 class RatesInitial extends RatesState {}
 
-class RatesLoading extends RatesState {
-  final RateModel? cachedData;
-  RatesLoading({this.cachedData});
-}
+class RatesLoading extends RatesState {}
 
 class RatesLoaded extends RatesState {
   final RateModel data;
   final bool isFromCache;
+  final bool isRefreshing;
   final RateModel? previousRates;
-  RatesLoaded({required this.data, this.isFromCache = false, this.previousRates});
+  RatesLoaded({
+    required this.data,
+    this.isFromCache = false,
+    this.isRefreshing = false,
+    this.previousRates,
+  });
 }
 
 class RatesError extends RatesState {
@@ -26,11 +28,12 @@ class RatesError extends RatesState {
   RatesError({required this.message, this.cachedData});
 }
 
+/// Tiempo mínimo entre fetchs al servidor (2 minutos).
+const _minFetchInterval = Duration(seconds: 120);
+
 class RatesCubit extends Cubit<RatesState> {
   final ApiService _apiService;
   final LocalStorageService _localStorage;
-
-  DateTime? _lastFetchTime;
 
   RatesCubit({
     required ApiService apiService,
@@ -39,61 +42,79 @@ class RatesCubit extends Cubit<RatesState> {
         _localStorage = localStorage,
         super(RatesInitial());
 
+  /// Fuerza una recarga completa mostrando loading.
+  Future<void> refresh() => fetchRates(force: true);
+
   Future<void> fetchRates({bool force = false}) async {
     final cached = _localStorage.getLocalRates();
 
-    // Saltar fetch si hay caché reciente (< 2 min) para evitar duplicar llamadas
-    if (!force && cached != null && _lastFetchTime != null) {
-      final elapsed = DateTime.now().difference(_lastFetchTime!);
-      if (elapsed.inSeconds < 120) {
-        emit(RatesLoaded(data: cached, isFromCache: true, previousRates: _localStorage.getPreviousRates()));
+    // Saltar si el caché es reciente (< 2 min) y no es forzado
+    if (!force && cached != null) {
+      final elapsed = DateTime.now().difference(cached.fetchedAt);
+      if (elapsed < _minFetchInterval) {
+        emit(RatesLoaded(
+          data: cached,
+          isFromCache: true,
+          previousRates: _localStorage.getPreviousRates(),
+        ));
         return;
       }
     }
 
-    emit(RatesLoading(cachedData: cached));
+    if (cached != null) {
+      // Mostrar datos en caché de inmediato mientras se refresca
+      emit(RatesLoaded(
+        data: cached,
+        isFromCache: true,
+        isRefreshing: true,
+        previousRates: _localStorage.getPreviousRates(),
+      ));
+    } else {
+      emit(RatesLoading());
+    }
 
     try {
-      final data = await _fetchWithRetry(cached: cached);
-      final previous = _localStorage.getPreviousRates();
-      await _localStorage.saveRates(data);
-      _lastFetchTime = DateTime.now();
-      emit(RatesLoaded(data: data, isFromCache: false, previousRates: previous));
-    } on ApiException catch (e) {
+      final data = await _apiService.fetchRates();
       if (cached != null) {
+        await _localStorage.savePreviousRates(cached);
+      }
+      await _localStorage.saveRates(data);
+      emit(RatesLoaded(
+        data: data,
+        isFromCache: false,
+        previousRates: _localStorage.getPreviousRates(),
+      ));
+    } on ApiException catch (e) {
+      if (cached == null) {
+        emit(RatesError(message: e.message));
+      } else if (force) {
         emit(RatesError(message: e.message, cachedData: cached));
       } else {
-        emit(RatesError(message: e.message));
+        // Auto-refresh con caché: silencioso, sin mostrar error
+        emit(RatesLoaded(
+          data: cached,
+          isFromCache: true,
+          previousRates: _localStorage.getPreviousRates(),
+        ));
       }
     } catch (e) {
-      if (cached != null) {
-        emit(RatesError(message: 'No se pudo obtener la información, revise su conexión.', cachedData: cached));
+      if (cached == null) {
+        emit(RatesError(
+          message: 'No se pudo obtener la información, revise su conexión.',
+        ));
+      } else if (force) {
+        emit(RatesError(
+          message: 'No se pudo obtener la información, revise su conexión.',
+          cachedData: cached,
+        ));
       } else {
-        emit(RatesError(message: 'No se pudo obtener la información, revise su conexión.'));
+        emit(RatesLoaded(
+          data: cached,
+          isFromCache: true,
+          previousRates: _localStorage.getPreviousRates(),
+        ));
       }
     }
-  }
-
-  Future<RateModel> _fetchWithRetry({required RateModel? cached}) async {
-    const maxRetries = 1;
-    var previousRates = cached;
-    for (int attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        final data = await _apiService.fetchRates();
-        if (previousRates != null) {
-          await _localStorage.savePreviousRates(previousRates);
-        }
-        return data;
-      } on ApiException {
-        if (attempt < maxRetries) {
-          await Future.delayed(const Duration(milliseconds: 1500));
-          previousRates = _localStorage.getLocalRates();
-          continue;
-        }
-        rethrow;
-      }
-    }
-    throw ApiException(statusCode: 0, message: 'No se pudo obtener la información, revise su conexión.');
   }
 
   void loadFromCache() {
