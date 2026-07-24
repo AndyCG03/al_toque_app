@@ -36,18 +36,6 @@ class _GraphScreenState extends State<GraphScreen> {
         );
   }
 
-  /// Filtra puntos consecutivos con el mismo valor para reducir ruido
-  List<HistoricalPoint> _deduplicate(List<HistoricalPoint> points) {
-    if (points.length < 2) return points;
-    final result = <HistoricalPoint>[points.first];
-    for (var i = 1; i < points.length; i++) {
-      if ((points[i].valor - result.last.valor).abs() > 0.0001) {
-        result.add(points[i]);
-      }
-    }
-    return result;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -150,7 +138,7 @@ class _GraphScreenState extends State<GraphScreen> {
 
   Widget _buildContent(BuildContext context, HistoryLoaded state) {
     final theme = Theme.of(context);
-    final points = _deduplicate(state.points);
+    final points = state.points;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -188,13 +176,43 @@ class _GraphScreenState extends State<GraphScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        _buildChart(context, points),
-        const SizedBox(height: 8),
-        Text(
-          'Puntos cargados: ${state.points.length} — Mostrando: ${points.length}',
-          style: theme.textTheme.bodySmall,
-        ),
+        if (points.length < 2)
+          _buildEmptyChart(context)
+        else
+          _buildChart(context, points),
       ],
+    );
+  }
+
+  Widget _buildEmptyChart(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 200,
+      child: Card(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.hourglass_empty_rounded, size: 48, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(height: 12),
+                Text(
+                  'El servidor está recolectando datos históricos...',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Vuelve a consultar en unos minutos.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

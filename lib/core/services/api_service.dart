@@ -56,6 +56,26 @@ class VariacionResponse {
       variacionPorcentual: (json['variacion_porcentual'] as num).toDouble(),
     );
   }
+
+  factory VariacionResponse.fromJsonNullable(Map<String, dynamic>? json) {
+    return VariacionResponse(
+      moneda: json?['moneda'] as String? ?? '',
+      valorInicial: (json?['valor_inicial'] as num?)?.toDouble() ?? 0,
+      valorFinal: (json?['valor_final'] as num?)?.toDouble() ?? 0,
+      variacionAbsoluta: (json?['variacion_absoluta'] as num?)?.toDouble() ?? 0,
+      variacionPorcentual: (json?['variacion_porcentual'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class HistoricalResponse {
+  final List<HistoricalPoint> points;
+  final VariacionResponse? variation;
+
+  HistoricalResponse({
+    required this.points,
+    this.variation,
+  });
 }
 
 class ApiService {
@@ -78,28 +98,19 @@ class ApiService {
     );
   }
 
-  Future<RateModel> fetchRates({DateTime? dateFrom, DateTime? dateTo}) async {
+  /// Lee la última tasa guardada en la BD (no consulta a elTOQUE en vivo).
+  Future<RateModel> fetchRates() async {
     try {
-      final queryParams = <String, String>{};
-      if (dateFrom != null) {
-        queryParams['date_from'] = _formatQueryDate(dateFrom);
-      }
-      if (dateTo != null) {
-        queryParams['date_to'] = _formatQueryDate(dateTo);
-      }
-
-      final response = await _dio.get(
-        '/tasas',
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
-      );
-
+      final response = await _dio.get('/tasas');
       return RateModel.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
   }
 
-  Future<List<HistoricalPoint>> fetchHistoricalRates({
+  /// Histórico con variación en una sola llamada.
+  /// El API filtra puntos duplicados (solo_cambios=true) server-side.
+  Future<HistoricalResponse> fetchHistorical({
     required String moneda,
     required DateTime desde,
     required DateTime hasta,
@@ -111,34 +122,26 @@ class ApiService {
           'moneda': moneda,
           'desde': _formatDateOnly(desde),
           'hasta': _formatDateOnly(hasta),
+          'solo_cambios': 'true',
+          'incluir_variacion': 'true',
         },
       );
 
-      final data = response.data as List<dynamic>;
-      return data
-          .cast<Map<String, dynamic>>()
-          .map(HistoricalPoint.fromJson)
-          .toList();
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
-  }
+      final body = response.data as Map<String, dynamic>;
+      final datosList = (body['datos'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      final points = datosList.map(HistoricalPoint.fromJson).toList();
 
-  Future<VariacionResponse> fetchVariation({
-    required String moneda,
-    required DateTime desde,
-    required DateTime hasta,
-  }) async {
-    try {
-      final response = await _dio.get(
-        '/tasas/variacion',
-        queryParameters: {
-          'moneda': moneda,
-          'desde': _formatDateOnly(desde),
-          'hasta': _formatDateOnly(hasta),
-        },
-      );
-      return VariacionResponse.fromJson(response.data as Map<String, dynamic>);
+      final VariacionResponse? variation;
+      if (body['variacion'] is Map<String, dynamic>) {
+        variation = VariacionResponse.fromJsonNullable(
+          body['variacion'] as Map<String, dynamic>?,
+        );
+      } else {
+        variation = null;
+      }
+
+      return HistoricalResponse(points: points, variation: variation);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
@@ -156,10 +159,6 @@ class ApiService {
         'Falta configurar $key en .env. Revisa API_BASE_URL y API_KEY.',
       );
     }
-  }
-
-  String _formatQueryDate(DateTime date) {
-    return date.toIso8601String();
   }
 
   String _formatDateOnly(DateTime date) {
@@ -181,7 +180,38 @@ class ApiService {
           message: 'No se pudo obtener la información, revise su conexión.',
         );
       case DioExceptionType.badResponse:
-        final code = e.response?.statusCode ?? 0;
+        return _mapStatusCode(e.response?.statusCode ?? 0);
+      default:
+        return ApiException(
+          statusCode: e.response?.statusCode ?? 0,
+          message: 'No se pudo obtener la información, revise su conexión.',
+        );
+    }
+  }
+
+  Exception _mapStatusCode(int code) {
+    switch (code) {
+      case 400:
+        return ApiException(
+          statusCode: 400,
+          message: 'Aún no hay datos disponibles. Intente más tarde.',
+        );
+      case 401:
+        return ApiException(
+          statusCode: 401,
+          message: 'Error de autenticación. Contacte al soporte.',
+        );
+      case 429:
+        return ApiException(
+          statusCode: 429,
+          message: 'Demasiadas solicitudes. Espere un momento y vuelva a intentar.',
+        );
+      case 502:
+        return ApiException(
+          statusCode: 502,
+          message: 'elTOQUE no está disponible ahora. Mostrando datos guardados.',
+        );
+      default:
         if (code >= 500) {
           return ApiException(
             statusCode: code,
@@ -190,11 +220,6 @@ class ApiService {
         }
         return ApiException(
           statusCode: code,
-          message: 'No se pudo obtener la información, revise su conexión.',
-        );
-      default:
-        return ApiException(
-          statusCode: e.response?.statusCode ?? 0,
           message: 'No se pudo obtener la información, revise su conexión.',
         );
     }

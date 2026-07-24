@@ -39,17 +39,16 @@ class HistoryCubit extends Cubit<HistoryState> {
   }) async {
     emit(HistoryLoading());
     try {
-      final points = await _apiService.fetchHistoricalRates(
+      final result = await _apiService.fetchHistorical(
         moneda: moneda,
         desde: desde,
         hasta: hasta,
       );
-      final variation = await _apiService.fetchVariation(
+      emit(HistoryLoaded(
         moneda: moneda,
-        desde: desde,
-        hasta: hasta,
-      );
-      emit(HistoryLoaded(moneda: moneda, points: points, variation: variation));
+        points: result.points,
+        variation: result.variation,
+      ));
     } on ApiException catch (e) {
       emit(HistoryError(e.message));
     } catch (e) {

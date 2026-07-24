@@ -279,7 +279,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Tasas elTOQUE', style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
-                      Text('v1.2.1', style: theme.textTheme.labelSmall),
+                      Text('v1.2.2', style: theme.textTheme.labelSmall),
                     ],
                   ),
                 ),

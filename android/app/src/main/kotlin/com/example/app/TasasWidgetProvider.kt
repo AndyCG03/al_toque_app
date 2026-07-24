@@ -174,8 +174,8 @@ class TasasWidgetProvider : AppWidgetProvider() {
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.setRequestProperty("x-api-key", apiKey)
-            conn.connectTimeout = 10000
-            conn.readTimeout = 10000
+            conn.connectTimeout = 20000
+            conn.readTimeout = 20000
 
             val responseCode = conn.responseCode
             if (responseCode == 200) {
@@ -208,6 +208,16 @@ class TasasWidgetProvider : AppWidgetProvider() {
             conn.disconnect()
         } catch (e: Exception) {
             e.printStackTrace()
+            // Restaurar último valor conocido en vez de mostrar "---"
+            val isDark = prefs.getBoolean("is_dark", false)
+            val lastUsd = prefs.getString("usd", null)
+            if (lastUsd != null) {
+                val lastEur = prefs.getString("eur", "...") ?: "..."
+                val lastMlc = prefs.getString("mlc", "...") ?: "..."
+                appWidgetIds.forEach { id ->
+                    buildWidgetView(context, appWidgetManager, id, lastUsd, lastEur, lastMlc, isDark)
+                }
+            }
         }
     }
 }

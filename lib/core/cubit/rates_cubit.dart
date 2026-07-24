@@ -42,7 +42,7 @@ class RatesCubit extends Cubit<RatesState> {
         _localStorage = localStorage,
         super(RatesInitial());
 
-  /// Fuerza una recarga completa mostrando loading.
+  /// Pull-to-refresh: fuerza consulta en vivo a elTOQUE.
   Future<void> refresh() => fetchRates(force: true);
 
   Future<void> fetchRates({bool force = false}) async {
@@ -62,7 +62,6 @@ class RatesCubit extends Cubit<RatesState> {
     }
 
     if (cached != null) {
-      // Mostrar datos en caché de inmediato mientras se refresca
       emit(RatesLoaded(
         data: cached,
         isFromCache: true,
@@ -74,7 +73,10 @@ class RatesCubit extends Cubit<RatesState> {
     }
 
     try {
+      // Siempre consulta /tasas (lectura de la BD local del API).
+      // force=true solo salta el caché de 2 min para refrescar el timestamp.
       final data = await _apiService.fetchRates();
+
       if (cached != null) {
         await _localStorage.savePreviousRates(cached);
       }
@@ -90,7 +92,6 @@ class RatesCubit extends Cubit<RatesState> {
       } else if (force) {
         emit(RatesError(message: e.message, cachedData: cached));
       } else {
-        // Auto-refresh con caché: silencioso, sin mostrar error
         emit(RatesLoaded(
           data: cached,
           isFromCache: true,

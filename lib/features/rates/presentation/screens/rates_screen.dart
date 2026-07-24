@@ -123,7 +123,7 @@ class _RatesScreenState extends State<RatesScreen> {
               ),
               const SizedBox(width: 6),
               Text(
-                '${data.date} ${data.timeFormatted}',
+                _formatLastUpdate(data.date, data.timeFormatted),
                 style: theme.textTheme.labelMedium,
               ),
               if (fromCache) ...[
@@ -302,6 +302,26 @@ class _RatesScreenState extends State<RatesScreen> {
       ),
     );
   }
+
+  String _formatLastUpdate(String date, String time) {
+    try {
+      final parts = date.split('-');
+      if (parts.length != 3) return '$date $time';
+      final d = DateTime(
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+        int.parse(parts[2]),
+        int.parse(time.split(':')[0]),
+        int.parse(time.split(':')[1]),
+      );
+      final diff = DateTime.now().difference(d);
+      if (diff.inMinutes < 1) return 'Actualizado hace unos segundos';
+      if (diff.inMinutes < 60) return 'Actualizado hace ${diff.inMinutes} min';
+      return 'Actualizado hace ${diff.inHours} h';
+    } catch (_) {
+      return '$date $time';
+    }
+  }
 }
 
 // ─── RATE CARD ───────────────────────────────────────────────────────────────
@@ -373,7 +393,7 @@ class _RateCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (previousRate != null && previousRate != rate)
+                          if (previousRate != null && previousRate != rate && !(currency == 'MLC' && rate == 0))
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: Row(
@@ -403,7 +423,9 @@ class _RateCard extends StatelessWidget {
                               ),
                             ),
                           Text(
-                            '${rate.toStringAsFixed(2)} CUP',
+                            currency == 'MLC' && rate == 0
+                                ? 'N/A'
+                                : '${rate.toStringAsFixed(2)} CUP',
                             style: theme.textTheme.titleLarge?.copyWith(
                               color: theme.colorScheme.primary,
                               fontWeight: FontWeight.w700,
