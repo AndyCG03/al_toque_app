@@ -44,19 +44,18 @@ class RatesCubit extends Cubit<RatesState> {
         _localStorage = localStorage,
         super(RatesInitial());
 
-  /// Pull-to-refresh: fuerza consulta en vivo a elTOQUE.
   Future<void> refresh() => fetchRates(force: true);
 
   Future<void> fetchRates({bool force = false}) async {
     final cached = _localStorage.getLocalRates();
 
-    // Saltar si el caché es reciente (< 2 min) y no es forzado
     if (!force && cached != null) {
       final elapsed = DateTime.now().difference(cached.fetchedAt);
       if (elapsed < _minFetchInterval) {
         emit(RatesLoaded(
           data: cached,
           isFromCache: true,
+          isUnchanged: true,
           previousRates: _localStorage.getPreviousRates(),
         ));
         return;
@@ -75,11 +74,13 @@ class RatesCubit extends Cubit<RatesState> {
     }
 
     try {
-      // Siempre consulta /tasas (lectura de la BD local del API).
-      // force=true solo salta el caché de 2 min para refrescar el timestamp.
       final data = await _apiService.fetchRates();
 
-      final isUnchanged = cached != null && _ratesEqual(cached, data);
+      final isSameSnapshot = cached != null &&
+          data.date == cached.date &&
+          data.hour == cached.hour &&
+          data.minutes == cached.minutes;
+
       if (cached != null) {
         await _localStorage.savePreviousRates(cached);
       }
@@ -87,36 +88,32 @@ class RatesCubit extends Cubit<RatesState> {
       emit(RatesLoaded(
         data: data,
         isFromCache: false,
-        isUnchanged: isUnchanged,
+        isUnchanged: isSameSnapshot,
         previousRates: _localStorage.getPreviousRates(),
       ));
     } on ApiException catch (e) {
-      if (cached == null) {
-        emit(RatesError(message: e.message));
-      } else if (force) {
-        emit(RatesError(message: e.message, cachedData: cached));
-      } else {
+      if (cached != null) {
+        // Cualquier error con caché disponible → mostrar datos guardados
         emit(RatesLoaded(
           data: cached,
           isFromCache: true,
+          isUnchanged: true,
           previousRates: _localStorage.getPreviousRates(),
         ));
+      } else {
+        emit(RatesError(message: e.message));
       }
     } catch (e) {
-      if (cached == null) {
-        emit(RatesError(
-          message: 'No se pudo obtener la información, revise su conexión.',
-        ));
-      } else if (force) {
-        emit(RatesError(
-          message: 'No se pudo obtener la información, revise su conexión.',
-          cachedData: cached,
-        ));
-      } else {
+      if (cached != null) {
         emit(RatesLoaded(
           data: cached,
           isFromCache: true,
+          isUnchanged: true,
           previousRates: _localStorage.getPreviousRates(),
+        ));
+      } else {
+        emit(RatesError(
+          message: 'No se pudo obtener la información, revise su conexión.',
         ));
       }
     }
@@ -131,13 +128,5 @@ class RatesCubit extends Cubit<RatesState> {
         message: 'No hay datos en caché. Conecte a internet para descargar las tasas.',
       ));
     }
-  }
-
-  bool _ratesEqual(RateModel a, RateModel b) {
-    if (a.tasas.length != b.tasas.length) return false;
-    for (final key in a.tasas.keys) {
-      if ((a.tasas[key]! - (b.tasas[key] ?? 0)).abs() > 0.0001) return false;
-    }
-    return true;
   }
 }

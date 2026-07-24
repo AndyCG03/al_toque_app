@@ -5,10 +5,12 @@ import 'package:tasas_eltoque/core/models/rate_model.dart';
 class ApiException implements Exception {
   final int statusCode;
   final String message;
+  final bool isConnectionError;
 
   ApiException({
     required this.statusCode,
     required this.message,
+    this.isConnectionError = false,
   });
 
   @override
@@ -98,18 +100,15 @@ class ApiService {
     );
   }
 
-  /// Lee la última tasa guardada en la BD (no consulta a elTOQUE en vivo).
   Future<RateModel> fetchRates() async {
     try {
       final response = await _dio.get('/tasas');
-      return RateModel.fromJson(response.data as Map<String, dynamic>);
+      return _parseRateResponse(response.data);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
   }
 
-  /// Histórico con variación en una sola llamada.
-  /// El API filtra puntos duplicados (solo_cambios=true) server-side.
   Future<HistoricalResponse> fetchHistorical({
     required String moneda,
     required DateTime desde,
@@ -147,6 +146,24 @@ class ApiService {
     }
   }
 
+  RateModel _parseRateResponse(dynamic data) {
+    try {
+      if (data is! Map) {
+        throw ApiException(
+          statusCode: 0,
+          message: 'Respuesta inesperada del servidor.',
+        );
+      }
+      return RateModel.fromJson(data as Map<String, dynamic>);
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        statusCode: 0,
+        message: 'Respuesta inesperada del servidor.',
+      );
+    }
+  }
+
   String _readEnv(String key) {
     try {
       final value = dotenv.get(key);
@@ -173,18 +190,20 @@ class ApiService {
         return ApiException(
           statusCode: 0,
           message: 'Tiempo de espera agotado. Revise su conexión.',
+          isConnectionError: true,
         );
       case DioExceptionType.connectionError:
         return ApiException(
           statusCode: 0,
           message: 'No se pudo obtener la información, revise su conexión.',
+          isConnectionError: true,
         );
       case DioExceptionType.badResponse:
         return _mapStatusCode(e.response?.statusCode ?? 0);
       default:
         return ApiException(
           statusCode: e.response?.statusCode ?? 0,
-          message: 'No se pudo obtener la información, revise su conexión.',
+          message: 'Error inesperado. Intente de nuevo.',
         );
     }
   }
@@ -204,12 +223,12 @@ class ApiService {
       case 429:
         return ApiException(
           statusCode: 429,
-          message: 'Demasiadas solicitudes. Espere un momento y vuelva a intentar.',
+          message: 'Demasiadas solicitudes. Espere un momento.',
         );
       case 502:
         return ApiException(
           statusCode: 502,
-          message: 'elTOQUE no está disponible ahora. Mostrando datos guardados.',
+          message: 'El servicio de elTOQUE no está disponible ahora.',
         );
       default:
         if (code >= 500) {
@@ -220,7 +239,7 @@ class ApiService {
         }
         return ApiException(
           statusCode: code,
-          message: 'No se pudo obtener la información, revise su conexión.',
+          message: 'Error inesperado. Intente de nuevo.',
         );
     }
   }

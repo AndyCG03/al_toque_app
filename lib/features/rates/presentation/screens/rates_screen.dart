@@ -161,8 +161,8 @@ class _RatesScreenState extends State<RatesScreen> {
                 Icon(Icons.check_circle_outline, size: 16, color: AppColors.positiveColor),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    'Sus valores ya están actualizados',
+                    child: Text(
+                      'Los datos ya están actualizados',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.positiveColor,
