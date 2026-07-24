@@ -13,11 +13,13 @@ class RatesLoaded extends RatesState {
   final RateModel data;
   final bool isFromCache;
   final bool isRefreshing;
+  final bool isUnchanged;
   final RateModel? previousRates;
   RatesLoaded({
     required this.data,
     this.isFromCache = false,
     this.isRefreshing = false,
+    this.isUnchanged = false,
     this.previousRates,
   });
 }
@@ -77,6 +79,7 @@ class RatesCubit extends Cubit<RatesState> {
       // force=true solo salta el caché de 2 min para refrescar el timestamp.
       final data = await _apiService.fetchRates();
 
+      final isUnchanged = cached != null && _ratesEqual(cached, data);
       if (cached != null) {
         await _localStorage.savePreviousRates(cached);
       }
@@ -84,6 +87,7 @@ class RatesCubit extends Cubit<RatesState> {
       emit(RatesLoaded(
         data: data,
         isFromCache: false,
+        isUnchanged: isUnchanged,
         previousRates: _localStorage.getPreviousRates(),
       ));
     } on ApiException catch (e) {
@@ -127,5 +131,13 @@ class RatesCubit extends Cubit<RatesState> {
         message: 'No hay datos en caché. Conecte a internet para descargar las tasas.',
       ));
     }
+  }
+
+  bool _ratesEqual(RateModel a, RateModel b) {
+    if (a.tasas.length != b.tasas.length) return false;
+    for (final key in a.tasas.keys) {
+      if ((a.tasas[key]! - (b.tasas[key] ?? 0)).abs() > 0.0001) return false;
+    }
+    return true;
   }
 }

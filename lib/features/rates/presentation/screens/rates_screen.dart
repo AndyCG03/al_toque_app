@@ -147,6 +147,33 @@ class _RatesScreenState extends State<RatesScreen> {
             ],
           ),
         ],
+        if (state is RatesLoaded && state.isUnchanged) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.positiveColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_outline, size: 16, color: AppColors.positiveColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Sus valores ya están actualizados',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.positiveColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (state is RatesError) ...[
           const SizedBox(height: 8),
           Container(
