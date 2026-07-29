@@ -1,87 +1,178 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget grande: misma estructura de 4 columnas que el widget resumen
+  (USD | EUR | MLC | refresh), pero cada columna tiene una segunda línea
+  para la tendencia. Esa segunda línea se oculta/muestra en Kotlin según
+  el alto real del widget (1x4 = sin tendencia, 2x4 = con tendencia),
+  ver TREND_HEIGHT_THRESHOLD_DP en TasasWidgetProvider.
+
+  Un solo color de fondo (widget_root) para todo el widget: ya no hay un
+  panel "currency_card" con un tono distinto por dentro.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="10dp">
+    android:orientation="horizontal"
+    android:paddingLeft="14dp"
+    android:paddingTop="8dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="8dp">
 
+    <!-- Columna 1: USD -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical">
-        <TextView
-            android:id="@+id/label_usd"
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="USD"
-            android:textSize="10sp"/>
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/label_usd"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:text="USD"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tv_usd"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="..."
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <TextView
-            android:id="@+id/tv_usd"
+            android:id="@+id/tv_trend_usd"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="..."
-            android:textSize="15sp"/>
+            android:text=""
+            android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- Columna 2: EUR -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical">
-        <TextView
-            android:id="@+id/label_eur"
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="EUR"
-            android:textSize="10sp"/>
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/label_eur"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:text="EUR"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tv_eur"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="..."
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <TextView
-            android:id="@+id/tv_eur"
+            android:id="@+id/tv_trend_eur"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="..."
-            android:textSize="15sp"/>
+            android:text=""
+            android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- Columna 3: MLC -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical">
-        <TextView
-            android:id="@+id/label_mlc"
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="MLC"
-            android:textSize="10sp"/>
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/label_mlc"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:text="MLC"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tv_mlc"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="..."
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <TextView
-            android:id="@+id/tv_mlc"
+            android:id="@+id/tv_trend_mlc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="..."
-            android:textSize="15sp"/>
+            android:text=""
+            android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- Columna 4: botón de refresh (idéntico al widget resumen) -->
     <LinearLayout
-        android:id="@+id/refresh_container"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="0.6"
-        android:gravity="center"
-        android:orientation="vertical">
-        <TextView
-            android:id="@+id/btn_refresh"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center">
+
+        <LinearLayout
+            android:id="@+id/widget_refresh_container"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="↻"
-            android:textSize="18sp"
-            android:padding="8dp"
-            android:contentDescription="Actualizar"/>
+            android:background="#1A1565C0"
+            android:gravity="center"
+            android:paddingLeft="10dp"
+            android:paddingTop="7dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="7dp">
+
+            <TextView
+                android:id="@+id/widget_refresh"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="Actualizar"
+                android:text="↻"
+                android:textColor="#1565C0"
+                android:textSize="18sp" />
+
+            <ProgressBar
+                android:id="@+id/widget_refresh_progress"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="Actualizando"
+                android:indeterminate="true"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

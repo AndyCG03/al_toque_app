@@ -57,7 +57,7 @@ class TasasApp extends StatelessWidget {
   }
 }
 
-// ─── HOME SCREEN con NavigationBar ───────────────────────────────────────────
+// ─── HOME SCREEN ────────────────────────────────────────────────────────────
 
 class _HomeScreen extends StatefulWidget {
   final LocalStorageService localStorage;
@@ -69,9 +69,7 @@ class _HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<_HomeScreen> {
   int _selectedIndex = 0;
-  StreamSubscription<RatesState>? _ratesSub;
-  StreamSubscription<ThemeMode>? _themeSub;
-  RateModel? _lastRates;
+  bool _initialized = false;
 
   static final List<Widget> _screens = const [
     RatesScreen(),
@@ -83,34 +81,37 @@ class _HomeScreenState extends State<_HomeScreen> {
   @override
   void initState() {
     super.initState();
-    final themeCubit = context.read<ThemeCubit>();
-    WidgetService.onRefresh = () {
-      context.read<RatesCubit>().fetchRates();
-    };
-    // Sincronizar datos del widget (post-frame porque el MethodChannel nativo
-    // se registra después de que la Activity arranca y configureFlutterEngine se ejecuta)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      WidgetService.importWidgetData(widget.localStorage);
-    });
-    _ratesSub = context.read<RatesCubit>().stream.listen((state) {
-      if (state is RatesLoaded) {
-        _lastRates = state.data;
-        WidgetService.updateWidget(state.data, isDark: themeCubit.isDark, apiKey: dotenv.env['API_KEY'] ?? '');
-      }
-    });
-    _themeSub = themeCubit.stream.listen((_) {
-      if (_lastRates != null) {
-        WidgetService.updateWidget(_lastRates!, isDark: themeCubit.isDark);
-      }
-    });
-  }
 
-  @override
-  void dispose() {
-    _ratesSub?.cancel();
-    _themeSub?.cancel();
-    WidgetService.onRefresh = null;
-    super.dispose();
+    final themeCubit = context.read<ThemeCubit>();
+
+    // Configurar refresh del widget
+    WidgetService.onRefresh = () {
+      context.read<RatesCubit>().refresh();
+    };
+
+    // Inicializar después del primer frame
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_initialized) return;
+      _initialized = true;
+
+      try {
+        // Sincronizar datos del widget
+        await WidgetService.importWidgetData(widget.localStorage);
+
+        // Configurar widget
+        WidgetService.pushConfig(
+          apiKey: dotenv.env['API_KEY'] ?? '',
+          baseUrl: dotenv.env['API_BASE_URL'] ?? '',
+        );
+      } catch (e) {
+        print('Error en inicialización: $e');
+      }
+
+      // Cargar datos iniciales (con caché)
+      if (mounted) {
+        context.read<RatesCubit>().loadInitial();
+      }
+    });
   }
 
   @override
@@ -175,7 +176,6 @@ class _HomeScreenState extends State<_HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Logo / Título con iconos de Flutter
               Flexible(
                 child: Row(
                   children: [
@@ -208,7 +208,6 @@ class _HomeScreenState extends State<_HomeScreen> {
                   ],
                 ),
               ),
-              // Toggle oscuro/claro (parte superior derecha)
               InkWell(
                 onTap: () => themeCubit.toggle(),
                 borderRadius: BorderRadius.circular(22),

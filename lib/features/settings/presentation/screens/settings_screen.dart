@@ -1,9 +1,8 @@
-// lib/features/settings/presentation/screens/settings_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
+import 'package:tasas_eltoque/core/services/widget_service.dart';
 import 'package:tasas_eltoque/core/theme/theme_cubit.dart';
-import 'package:tasas_eltoque/core/services/local_storage_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -13,22 +12,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _hasCachedData = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkCache();
-  }
-
-  void _checkCache() {
-    final state = context.read<RatesCubit>().state;
-    setState(() {
-      _hasCachedData = (state is RatesLoaded) ||
-          (state is RatesError && state.cachedData != null);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -38,29 +21,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Título
           Text('Opciones', style: theme.textTheme.displaySmall),
           const SizedBox(height: 24),
-
-          // ─── Sección: Apariencia ─────────────────────────────
           _buildSectionTitle(context, 'Apariencia'),
           const SizedBox(height: 10),
           _buildThemeToggle(context),
           const SizedBox(height: 24),
-
-          // ─── Sección: Datos ──────────────────────────────────
           _buildSectionTitle(context, 'Datos'),
           const SizedBox(height: 10),
           _buildCacheInfo(context),
-          const SizedBox(height: 8),
-          _buildRefreshButton(context),
-          if (_hasCachedData) ...[
-            const SizedBox(height: 8),
-            _buildClearCacheButton(context),
-          ],
+          const SizedBox(height: 10),
+          _buildMlcNote(context),
           const SizedBox(height: 24),
-
-          // ─── Sección: Acerca de ──────────────────────────────
           _buildSectionTitle(context, 'Acerca de'),
           const SizedBox(height: 10),
           _buildAboutCard(context),
@@ -79,8 +51,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
-
-  // ─── THEME TOGGLE ──────────────────────────────────────────────────────────
 
   Widget _buildThemeToggle(BuildContext context) {
     final theme = Theme.of(context);
@@ -130,8 +100,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── CACHE INFO ────────────────────────────────────────────────────────────
-
   Widget _buildCacheInfo(BuildContext context) {
     final theme = Theme.of(context);
 
@@ -144,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           cacheStatus = 'Datos disponibles offline';
           cacheDate = 'Última actualización: ${state.data.date} ${state.data.timeFormatted}';
         } else if (state is RatesError && state.cachedData != null) {
-          cacheStatus = 'Datos en caché (no actualizados)';
+          cacheStatus = 'Datos en caché (sin conexión)';
           cacheDate = 'Última actualización: ${state.cachedData!.date} ${state.cachedData!.timeFormatted}';
         }
 
@@ -175,78 +143,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── REFRESH BUTTON ────────────────────────────────────────────────────────
-
-  Widget _buildRefreshButton(BuildContext context) {
+  Widget _buildMlcNote(BuildContext context) {
     final theme = Theme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: () => context.read<RatesCubit>().fetchRates(),
-        icon: const Icon(Icons.refresh_rounded, size: 18),
-        label: const Text('Actualizar tasas'),
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-          foregroundColor: theme.colorScheme.primary,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        'La referencia de MLC puede variar ligeramente respecto a la publicación principal delTOQUE.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );
   }
-
-  // ─── CLEAR CACHE ───────────────────────────────────────────────────────────
-
-  Widget _buildClearCacheButton(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: () => _showClearConfirmation(context),
-        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-        label: const Text('Eliminar datos en caché'),
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: theme.colorScheme.error, width: 1.5),
-          foregroundColor: theme.colorScheme.error,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showClearConfirmation(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Eliminar caché'),
-          content: const Text(
-            '¿Estás seguro? Se eliminarán los datos guardados localmente. '
-            'Necesitarás conexión a internet para ver las tasas.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
-              child: const Text('Eliminar'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      // Clear cache through the localStorage service
-      // Note: In a real app you'd inject this or access through BlocProvider
-      // For simplicity, we just reload which will show empty state
-      setState(() => _hasCachedData = false);
-    }
-  }
-
-  // ─── ABOUT CARD ────────────────────────────────────────────────────────────
 
   Widget _buildAboutCard(BuildContext context) {
     final theme = Theme.of(context);
@@ -295,7 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 6),
             Text(
               'Las tasas se obtienen de la API de elTOQUE, que extrae datos de ofertas '
-              'de compra y venta en el mercado informal.',
+                  'de compra y venta en el mercado informal.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -306,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 6),
             Text(
               'Los valores mostrados son referenciales y no constituyen una oferta '
-              'de compra o venta. elTOQUE no es responsable del uso que hagas de estos datos.',
+                  'de compra o venta. elTOQUE no es responsable del uso que hagas de estos datos.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 16),

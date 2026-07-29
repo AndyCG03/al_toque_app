@@ -23,6 +23,13 @@ class RateModel extends HiveObject {
   @HiveField(5)
   late DateTime fetchedAt; // timestamp de cuando se guardó localmente
 
+  /// Tendencia del ÚLTIMO MOVIMIENTO REAL de cada moneda, calculada en el
+  /// backend ignorando lecturas repetidas/estables. Cada valor es un map:
+  /// { direccion: 'subida'|'bajada'|'estable', diferencia: number, valor_anterior: number }.
+  /// Ausente en snapshots viejos en caché (compatibilidad).
+  @HiveField(6)
+  Map<String, dynamic>? tendencias;
+
   RateModel();
 
   factory RateModel.fromJson(Map<String, dynamic> json) {
@@ -32,6 +39,15 @@ class RateModel extends HiveObject {
       final normalizedKey = key == 'ECU' ? 'EUR' : key;
       return MapEntry(normalizedKey, (value as num).toDouble());
     });
+
+    final rawTendencias = json['tendencias'];
+    if (rawTendencias is Map) {
+      model.tendencias = rawTendencias.map((key, value) {
+        final normalizedKey = key == 'ECU' ? 'EUR' : key as String;
+        return MapEntry(normalizedKey, value);
+      });
+    }
+
     final fechaStr = json['fecha'] as String?;
     if (fechaStr != null) {
       final fecha = DateTime.parse(fechaStr);

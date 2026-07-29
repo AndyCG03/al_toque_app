@@ -12,7 +12,11 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await dotenv.load(fileName: '.env');
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (e) {
+    print('Error cargando .env: $e');
+  }
 
   // Orientación fija en portrait
   await SystemChrome.setPreferredOrientations([
@@ -24,7 +28,9 @@ Future<void> main() async {
   await Hive.initFlutter();
 
   // Registrar adaptadores generados por hive_generator
-  Hive.registerAdapter(RateModelAdapter());
+  if (!Hive.isAdapterRegistered(0)) {
+    Hive.registerAdapter(RateModelAdapter());
+  }
 
   // ─── Inicializar servicios ────────────────────────────────
   final localStorage = LocalStorageService();

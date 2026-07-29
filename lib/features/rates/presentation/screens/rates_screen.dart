@@ -1,4 +1,4 @@
-// lib/features/rates/presentation/screens/rates_screen.dart
+﻿import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -23,7 +23,8 @@ class _RatesScreenState extends State<RatesScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<RatesCubit>().fetchRates();
+    // Cargar datos al abrir la app
+    context.read<RatesCubit>().loadInitial();
   }
 
   Future<void> _shareRates() async {
@@ -54,20 +55,15 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget build(BuildContext context) {
     return BlocBuilder<RatesCubit, RatesState>(
       builder: (context, state) {
-        final isRefreshing = state is RatesLoaded && state.isRefreshing;
         return RefreshIndicator(
-          onRefresh: () => context.read<RatesCubit>().refresh(),
+          onRefresh: () async {
+            // Al hacer refresh, obtener datos del servidor
+            await context.read<RatesCubit>().refresh();
+          },
           color: Theme.of(context).colorScheme.primary,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              if (isRefreshing)
-                SliverToBoxAdapter(
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    backgroundColor: Colors.transparent,
-                  ),
-                ),
               SliverPadding(
                 padding: const EdgeInsets.all(20),
                 sliver: SliverList(
@@ -99,7 +95,7 @@ class _RatesScreenState extends State<RatesScreen> {
 
     if (state is RatesLoaded) {
       data = state.data;
-      fromCache = state.isFromCache;
+      fromCache = state.fromCache;
     } else if (state is RatesError && state.cachedData != null) {
       data = state.cachedData;
       fromCache = true;
@@ -147,34 +143,14 @@ class _RatesScreenState extends State<RatesScreen> {
             ],
           ),
         ],
-        if (state is RatesLoaded && state.isUnchanged) ...[
+        if (state is RatesLoading) ...[
           const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.positiveColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle_outline, size: 16, color: AppColors.positiveColor),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: Text(
-                      'Los datos ya están actualizados',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.positiveColor,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          LinearProgressIndicator(
+            minHeight: 2,
+            backgroundColor: Colors.transparent,
           ),
         ],
-        if (state is RatesError) ...[
+        if (state is RatesError && state.cachedData == null) ...[
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
@@ -183,13 +159,30 @@ class _RatesScreenState extends State<RatesScreen> {
               color: AppColors.negativeColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(
-              state.message,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppColors.negativeColor,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.message,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.negativeColor,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => context.read<RatesCubit>().refresh(),
+                    icon: Icon(Icons.refresh_rounded, size: 16, color: AppColors.negativeColor),
+                    label: Text(
+                      'Reintentar',
+                      style: TextStyle(color: AppColors.negativeColor),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -202,25 +195,20 @@ class _RatesScreenState extends State<RatesScreen> {
       return _buildLoadingShimmer(context);
     }
 
-    RateModel? data;
-    RateModel? previous;
     if (state is RatesLoaded) {
-      data = state.data;
-      previous = state.previousRates;
-    } else if (state is RatesError) {
-      data = state.cachedData;
+      return _buildRatesList(context, state.data);
     }
 
-    if (data == null) {
-      return _buildEmptyState(context);
+    if (state is RatesError && state.cachedData != null) {
+      return _buildRatesList(context, state.cachedData!);
     }
 
-    return _buildRatesList(context, data, previousRates: previous);
+    return _buildEmptyState(context);
   }
 
   final List<String> _allowedCurrencies = ['USD', 'EUR', 'MLC'];
 
-  Widget _buildRatesList(BuildContext context, RateModel data, {RateModel? previousRates}) {
+  Widget _buildRatesList(BuildContext context, RateModel data) {
     final theme = Theme.of(context);
 
     final entries = data.tasas.entries
@@ -256,20 +244,13 @@ class _RatesScreenState extends State<RatesScreen> {
     });
 
     return Column(
-      children: [
-        ...entries.mapIndexed((index, entry) {
-          final prevValue = previousRates?.tasas[entry.key];
-          return AnimatedOpacity(
-            opacity: 1.0,
-            duration: Duration(milliseconds: 300 + (index * 60)),
-            child: _RateCard(
-              currency: entry.key,
-              rate: entry.value,
-              previousRate: prevValue,
-            ),
-          );
-        }).toList(),
-      ],
+      children: entries.map((entry) {
+        return _RateCard(
+          currency: entry.key,
+          rate: entry.value,
+          tendencia: data.tendencias?[entry.key],
+        );
+      }).toList(),
     );
   }
 
@@ -298,7 +279,7 @@ class _RatesScreenState extends State<RatesScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Conecta a internet y desliza hacia arriba para actualizar',
+            'Desliza hacia arriba para actualizar',
             style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -315,10 +296,10 @@ class _RatesScreenState extends State<RatesScreen> {
         onPressed: _sharing ? null : _shareRates,
         icon: _sharing
             ? SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
-              )
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
+        )
             : const Icon(Icons.share_rounded, size: 18),
         label: Text(_sharing ? 'Generando captura…' : 'Compartir captura'),
         style: OutlinedButton.styleFrom(
@@ -356,12 +337,12 @@ class _RatesScreenState extends State<RatesScreen> {
 class _RateCard extends StatelessWidget {
   final String currency;
   final double rate;
-  final double? previousRate;
+  final dynamic tendencia;
 
   const _RateCard({
     required this.currency,
     required this.rate,
-    this.previousRate,
+    this.tendencia,
   });
 
   static const Map<String, String> _currencyNames = {
@@ -376,6 +357,18 @@ class _RateCard extends StatelessWidget {
     'MLC': 'MLC',
   };
 
+  String? get _direccion =>
+      (tendencia is Map) ? (tendencia['direccion'] as String?) : null;
+
+  double? get _diferencia =>
+      (tendencia is Map) ? ((tendencia['diferencia'] as num?)?.toDouble()) : null;
+
+  bool get _showsTrend {
+    return _direccion == 'subida' || _direccion == 'bajada';
+  }
+
+  bool get _isUp => _direccion == 'subida';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -388,85 +381,92 @@ class _RateCard extends StatelessWidget {
       child: Card(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _currencyIcon(currency, theme),
-                      const SizedBox(width: 10),
-                      Text(
-                        currency,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    name,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Row(
                         children: [
-                          if (previousRate != null && previousRate != rate && !(currency == 'MLC' && rate == 0))
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    rate > previousRate!
-                                        ? Icons.arrow_upward_rounded
-                                        : Icons.arrow_downward_rounded,
-                                    size: 16,
-                                    color: rate > previousRate!
-                                        ? AppColors.positiveColor
-                                        : AppColors.negativeColor,
-                                  ),
-                                  const SizedBox(width: 2),
-                                  Text(
-                                    '${rate > previousRate! ? '+' : '-'}${(rate - previousRate!).abs().toStringAsFixed(2)}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: rate > previousRate!
-                                          ? AppColors.positiveColor
-                                          : AppColors.negativeColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          _currencyIcon(currency, theme),
+                          const SizedBox(width: 10),
                           Text(
-                            currency == 'MLC' && rate == 0
-                                ? 'N/A'
-                                : '${rate.toStringAsFixed(2)} CUP',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            currency,
+                            style: theme.textTheme.titleMedium,
                           ),
                         ],
                       ),
+                      const SizedBox(height: 3),
+                      Text(
+                        name,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_showsTrend)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _isUp
+                                            ? Icons.arrow_upward_rounded
+                                            : Icons.arrow_downward_rounded,
+                                        size: 16,
+                                        color: _isUp
+                                            ? AppColors.positiveColor
+                                            : AppColors.negativeColor,
+                                      ),
+                                      if (_diferencia != null && _diferencia! > 0) ...[
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          '${_isUp ? '+' : '-'}${_diferencia!.toStringAsFixed(2)}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: _isUp
+                                                ? AppColors.positiveColor
+                                                : AppColors.negativeColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              Text(
+                                currency == 'MLC' && rate == 0
+                                    ? 'N/A'
+                                    : '${rate.toStringAsFixed(2)} CUP',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          'por 1 $symbol',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ],
                     ),
-                    Text(
-                      'por 1 $symbol',
-                      style: theme.textTheme.labelSmall,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -500,7 +500,7 @@ class _RateCard extends StatelessWidget {
   }
 }
 
-// ─── SHIMMER CARD (Loading placeholder) ─────────────────────────────────────
+// ─── SHIMMER CARD ──────────────────────────────────────────────────────────
 
 class _ShimmerCard extends StatefulWidget {
   final ThemeData theme;
@@ -596,13 +596,6 @@ class _ShimmerCardState extends State<_ShimmerCard> with SingleTickerProviderSta
 }
 
 // ─── EXTENSIONES ─────────────────────────────────────────────────────────────
-
-extension IterableIndexed<T> on Iterable<T> {
-  Iterable<R> mapIndexed<R>(R Function(int index, T element) f) {
-    var index = 0;
-    return map((element) => f(index++, element));
-  }
-}
 
 extension StringTake on String {
   String take(int n) => length <= n ? this : substring(0, n);

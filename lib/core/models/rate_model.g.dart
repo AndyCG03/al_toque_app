@@ -1,7 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // lib/core/models/rate_model.g.dart
-// This file was auto-generated; equivalent to running:
-//   flutter pub run build_runner build
+// Actualizado a mano para el nuevo campo `tendencias` (HiveField 6).
+// Regenera con build_runner cuando puedas para mantenerlo en sync.
 
 part of 'rate_model.dart';
 
@@ -29,14 +29,19 @@ class RateModelAdapter extends TypeAdapter<RateModel> {
       ..hour = fields[2] as int
       ..minutes = fields[3] as int
       ..seconds = fields[4] as int
-      ..fetchedAt = fields[5] as DateTime;
+      ..fetchedAt = fields[5] as DateTime
+    // Campo nuevo: los registros viejos en caché no lo tienen (fields[6]
+    // será null), por eso se maneja como opcional.
+      ..tendencias = (fields[6] as Map?)?.map(
+            (dynamic k, dynamic v) => MapEntry(k as String, v),
+      );
   }
 
 
   @override
   void write(BinaryWriter writer, RateModel obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(7)
       ..writeByte(0)
       ..write(obj.tasas)
       ..writeByte(1)
@@ -48,7 +53,9 @@ class RateModelAdapter extends TypeAdapter<RateModel> {
       ..writeByte(4)
       ..write(obj.seconds)
       ..writeByte(5)
-      ..write(obj.fetchedAt);
+      ..write(obj.fetchedAt)
+      ..writeByte(6)
+      ..write(obj.tendencias);
   }
 
   @override

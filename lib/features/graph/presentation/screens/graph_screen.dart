@@ -42,32 +42,37 @@ class _GraphScreenState extends State<GraphScreen> {
 
     return BlocBuilder<HistoryCubit, HistoryState>(
       builder: (context, state) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Gráfica', style: theme.textTheme.displaySmall),
-              const SizedBox(height: 8),
-              Text(
-                'Consulta la variación histórica de una moneda.',
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 20),
-              _buildControls(context),
-              const SizedBox(height: 20),
-              if (state is HistoryLoading)
-                const Center(child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
-                ))
-              else if (state is HistoryError)
-                _buildError(state.message)
-              else if (state is HistoryLoaded)
-                _buildContent(context, state)
-              else
-                const SizedBox.shrink(),
-            ],
+        return RefreshIndicator(
+          onRefresh: () async => _load(),
+          color: theme.colorScheme.primary,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Gráfica', style: theme.textTheme.displaySmall),
+                const SizedBox(height: 8),
+                Text(
+                  'Consulta la variación histórica de una moneda.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 20),
+                _buildControls(context),
+                const SizedBox(height: 20),
+                if (state is HistoryLoading)
+                  const Center(child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: CircularProgressIndicator(),
+                  ))
+                else if (state is HistoryError)
+                  _buildError(context, state.message)
+                else if (state is HistoryLoaded)
+                  _buildContent(context, state)
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
           ),
         );
       },
@@ -127,11 +132,28 @@ class _GraphScreenState extends State<GraphScreen> {
     );
   }
 
-  Widget _buildError(String message) {
+  Widget _buildError(BuildContext context, String message) {
+    final theme = Theme.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(message),
+        child: Column(
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
       ),
     );
   }

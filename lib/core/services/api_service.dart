@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:tasas_eltoque/core/models/rate_model.dart';
+import 'package:tasas_eltoque/core/services/widget_service.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -60,12 +62,21 @@ class VariacionResponse {
   }
 
   factory VariacionResponse.fromJsonNullable(Map<String, dynamic>? json) {
+    if (json == null) {
+      return VariacionResponse(
+        moneda: '',
+        valorInicial: 0,
+        valorFinal: 0,
+        variacionAbsoluta: 0,
+        variacionPorcentual: 0,
+      );
+    }
     return VariacionResponse(
-      moneda: json?['moneda'] as String? ?? '',
-      valorInicial: (json?['valor_inicial'] as num?)?.toDouble() ?? 0,
-      valorFinal: (json?['valor_final'] as num?)?.toDouble() ?? 0,
-      variacionAbsoluta: (json?['variacion_absoluta'] as num?)?.toDouble() ?? 0,
-      variacionPorcentual: (json?['variacion_porcentual'] as num?)?.toDouble() ?? 0,
+      moneda: json['moneda'] as String? ?? '',
+      valorInicial: (json['valor_inicial'] as num?)?.toDouble() ?? 0,
+      valorFinal: (json['valor_final'] as num?)?.toDouble() ?? 0,
+      variacionAbsoluta: (json['variacion_absoluta'] as num?)?.toDouble() ?? 0,
+      variacionPorcentual: (json['variacion_porcentual'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -82,30 +93,73 @@ class HistoricalResponse {
 
 class ApiService {
   late final Dio _dio;
+  late final String _baseUrl;
+  late final String _apiKey;
 
   ApiService() {
-    final baseUrl = _readEnv('API_BASE_URL');
-    final apiKey = _readEnv('API_KEY');
+    _baseUrl = _readEnv('API_BASE_URL');
+    _apiKey = _readEnv('API_KEY');
 
     _dio = Dio(
       BaseOptions(
-        baseUrl: baseUrl,
+        baseUrl: _baseUrl,
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 20),
         headers: {
           'Accept': 'application/json',
-          'x-api-key': apiKey,
+          'x-api-key': _apiKey,
         },
       ),
     );
   }
 
+  Future<dynamic> _nativeGet(String path, {Map<String, String>? params}) async {
+    try {
+      final buffer = StringBuffer('$_baseUrl$path');
+      if (params != null && params.isNotEmpty) {
+        buffer.write('?');
+        buffer.write(params.entries.map((e) {
+          final encodedKey = Uri.encodeQueryComponent(e.key);
+          final encodedValue = Uri.encodeQueryComponent(e.value);
+          return '$encodedKey=$encodedValue';
+        }).join('&'));
+      }
+      final url = buffer.toString();
+
+      final result = await WidgetService.nativeFetch(url, _apiKey);
+      if (result == null) return null;
+
+      final statusCode = result['statusCode'] as int? ?? 0;
+      if (statusCode < 200 || statusCode >= 300) return null;
+
+      final body = result['body'] as String? ?? '';
+      if (body.isEmpty) return null;
+
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<RateModel> fetchRates() async {
     try {
+      // Intentar con native fetch primero
+      final nativeResult = await _nativeGet('/tasas');
+      if (nativeResult != null) {
+        return _parseRateResponse(nativeResult);
+      }
+
+      // Fallback a Dio
       final response = await _dio.get('/tasas');
       return _parseRateResponse(response.data);
     } on DioException catch (e) {
       throw _mapDioException(e);
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        statusCode: 0,
+        message: 'Error inesperado al obtener las tasas',
+      );
     }
   }
 
@@ -115,34 +169,65 @@ class ApiService {
     required DateTime hasta,
   }) async {
     try {
+      final nativeResult = await _nativeGet('/tasas/historial', params: {
+        'moneda': moneda,
+        'desde': _formatDateOnly(desde),
+        'hasta': _formatDateOnly(hasta),
+        'incluir_variacion': 'true',
+      });
+
+      if (nativeResult != null) {
+        return _parseHistoricalResponse(nativeResult);
+      }
+
       final response = await _dio.get(
         '/tasas/historial',
         queryParameters: {
           'moneda': moneda,
           'desde': _formatDateOnly(desde),
           'hasta': _formatDateOnly(hasta),
-          'solo_cambios': 'true',
           'incluir_variacion': 'true',
         },
       );
+      return _parseHistoricalResponse(response.data);
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        statusCode: 0,
+        message: 'Error al obtener el historial',
+      );
+    }
+  }
 
-      final body = response.data as Map<String, dynamic>;
-      final datosList = (body['datos'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
+  HistoricalResponse _parseHistoricalResponse(dynamic data) {
+    try {
+      if (data is! Map) {
+        throw ApiException(
+          statusCode: 0,
+          message: 'Respuesta inesperada del servidor.',
+        );
+      }
+
+      final body = data as Map<String, dynamic>;
+      final datosList = (body['datos'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ?? [];
       final points = datosList.map(HistoricalPoint.fromJson).toList();
 
-      final VariacionResponse? variation;
+      VariacionResponse? variation;
       if (body['variacion'] is Map<String, dynamic>) {
         variation = VariacionResponse.fromJsonNullable(
           body['variacion'] as Map<String, dynamic>?,
         );
-      } else {
-        variation = null;
       }
 
       return HistoricalResponse(points: points, variation: variation);
-    } on DioException catch (e) {
-      throw _mapDioException(e);
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        statusCode: 0,
+        message: 'Error al parsear la respuesta del historial',
+      );
     }
   }
 
@@ -159,7 +244,7 @@ class ApiService {
       if (e is ApiException) rethrow;
       throw ApiException(
         statusCode: 0,
-        message: 'Respuesta inesperada del servidor.',
+        message: 'Error al parsear la respuesta de tasas',
       );
     }
   }
@@ -168,10 +253,10 @@ class ApiService {
     try {
       final value = dotenv.get(key);
       if (value.trim().isEmpty) {
-        throw Exception('$key vacío');
+        throw Exception('$key está vacío');
       }
       return value.trim();
-    } catch (_) {
+    } catch (e) {
       throw Exception(
         'Falta configurar $key en .env. Revisa API_BASE_URL y API_KEY.',
       );
@@ -189,13 +274,13 @@ class ApiService {
       case DioExceptionType.receiveTimeout:
         return ApiException(
           statusCode: 0,
-          message: 'Tiempo de espera agotado. Revise su conexión.',
+          message: 'No se pudo conectar al servidor. Verifica tu conexión.',
           isConnectionError: true,
         );
       case DioExceptionType.connectionError:
         return ApiException(
           statusCode: 0,
-          message: 'No se pudo obtener la información, revise su conexión.',
+          message: 'No se pudo conectar al servidor. Verifica tu conexión.',
           isConnectionError: true,
         );
       case DioExceptionType.badResponse:
@@ -213,7 +298,7 @@ class ApiService {
       case 400:
         return ApiException(
           statusCode: 400,
-          message: 'Aún no hay datos disponibles. Intente más tarde.',
+          message: 'Solicitud inválida.',
         );
       case 401:
         return ApiException(

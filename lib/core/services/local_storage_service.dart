@@ -2,40 +2,79 @@
 import 'package:hive/hive.dart';
 import 'package:tasas_eltoque/core/models/rate_model.dart';
 
-const String _ratesBoxName = 'cached_rates';
-const String _latestRateKey = 'latest_rate';
-const String _previousRateKey = 'previous_rate';
-
 class LocalStorageService {
+  static const String _boxName = 'cached_rates';
+  static const String _latestKey = 'latest_rate';
+  static const String _previousKey = 'previous_rate';
+
   late Box<RateModel> _box;
+  bool _isInitialized = false;
 
   Future<void> init() async {
-    _box = await Hive.openBox<RateModel>(_ratesBoxName);
+    if (_isInitialized) return;
+    _box = await Hive.openBox<RateModel>(_boxName);
+    _isInitialized = true;
   }
 
-  /// Guarda las tasas más recientes
+  // Guardar tasas actuales
   Future<void> saveRates(RateModel model) async {
-    await _box.put(_latestRateKey, model);
+    await _ensureInitialized();
+    await _box.put(_latestKey, model);
   }
 
-  /// Retorna las tasas guardadas localmente (null si no hay)
+  // Obtener tasas guardadas
   RateModel? getLocalRates() {
-    return _box.get(_latestRateKey);
+    try {
+      _ensureInitializedSync();
+      return _box.get(_latestKey);
+    } catch (e) {
+      return null;
+    }
   }
 
-  /// Guarda las tasas anteriores (justo antes de sobrescribir con las nuevas)
+  // Guardar tasas anteriores
   Future<void> savePreviousRates(RateModel model) async {
-    await _box.put(_previousRateKey, model);
+    await _ensureInitialized();
+    await _box.put(_previousKey, model);
   }
 
-  /// Retorna las tasas anteriores (null si no hay)
+  // Obtener tasas anteriores
   RateModel? getPreviousRates() {
-    return _box.get(_previousRateKey);
+    try {
+      _ensureInitializedSync();
+      return _box.get(_previousKey);
+    } catch (e) {
+      return null;
+    }
   }
 
-  /// Elimina el cache local
+  // Limpiar caché
   Future<void> clearCache() async {
-    await _box.delete(_latestRateKey);
-    await _box.delete(_previousRateKey);
+    await _ensureInitialized();
+    await _box.delete(_latestKey);
+    await _box.delete(_previousKey);
+  }
+
+  // Verificar si hay datos en caché
+  bool hasCache() {
+    try {
+      _ensureInitializedSync();
+      return _box.containsKey(_latestKey);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Métodos de inicialización seguros
+  Future<void> _ensureInitialized() async {
+    if (!_isInitialized) {
+      await init();
+    }
+  }
+
+  void _ensureInitializedSync() {
+    if (!_isInitialized) {
+      throw Exception('LocalStorageService no inicializado. Llama a init() primero.');
+    }
   }
 }

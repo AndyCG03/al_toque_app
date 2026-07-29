@@ -72,15 +72,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     if (_sourceCurrency == 'CUP' && _targetCurrency == 'CUP') {
       resultValue = amount;
     } else if (_sourceCurrency == 'CUP') {
-      // CUP -> otra moneda: dividir por la tasa
       final rate = _rates!.tasas[_targetCurrency]!;
       resultValue = amount / rate;
     } else if (_targetCurrency == 'CUP') {
-      // Otra moneda -> CUP: multiplicar por la tasa
       final rate = _rates!.tasas[_sourceCurrency]!;
       resultValue = amount * rate;
     } else {
-      // Entre dos monedas extranjeras: convertir primero a CUP y luego a destino
       final rateSource = _rates!.tasas[_sourceCurrency]!;
       final rateTarget = _rates!.tasas[_targetCurrency]!;
       resultValue = (amount * rateSource) / rateTarget;
@@ -104,15 +101,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
     return BlocListener<RatesCubit, RatesState>(
       listener: (context, state) {
-        if (state is RatesLoaded) _updateRates(state.data);
-        else if (state is RatesError && state.cachedData != null) _updateRates(state.cachedData!);
+        if (state is RatesLoaded) {
+          _updateRates(state.data);
+        } else if (state is RatesError && state.cachedData != null) {
+          _updateRates(state.cachedData!);
+        }
       },
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Título
             Text('Calculadora', style: theme.textTheme.displaySmall),
             const SizedBox(height: 8),
             Text(
@@ -121,7 +120,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ),
             const SizedBox(height: 28),
 
-            // ─── Moneda origen ────────────────────────────────────
             _buildCurrencySelector(
               context,
               label: 'De',
@@ -133,11 +131,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ),
             const SizedBox(height: 12),
 
-            // ─── Campo de monto ──────────────────────────────────
             _buildAmountField(context),
             const SizedBox(height: 16),
 
-            // ─── Botón swap ───────────────────────────────────────
             Center(
               child: InkWell(
                 onTap: _swap,
@@ -161,7 +157,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ),
             const SizedBox(height: 16),
 
-            // ─── Moneda destino ──────────────────────────────────
             _buildCurrencySelector(
               context,
               label: 'A',
@@ -173,10 +168,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ),
             const SizedBox(height: 28),
 
-            // ─── Resultado ────────────────────────────────────────
             _buildResultCard(context),
 
-            // ─── Info de la tasa utilizada ────────────────────────
             const SizedBox(height: 16),
             _buildRateInfo(context),
           ],
@@ -232,13 +225,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      isScrollControlled: true, // ← IMPORTANTE: Permite scroll controlado
+      isScrollControlled: true,
       builder: (ctx) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.6, // Altura inicial (60% de la pantalla)
-          minChildSize: 0.4,    // Altura mínima (40% de la pantalla)
-          maxChildSize: 0.9,    // Altura máxima (90% de la pantalla)
+          initialChildSize: 0.6,
+          minChildSize: 0.4,
+          maxChildSize: 0.9,
           builder: (context, scrollController) {
             return Padding(
               padding: const EdgeInsets.all(20),
@@ -246,7 +239,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header fijo
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -262,7 +254,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Lista scrolleable
                   Expanded(
                     child: _availableCurrencies.isEmpty
                         ? Center(
@@ -272,7 +263,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       ),
                     )
                         : ListView.builder(
-                      controller: scrollController, // Controlador para el scroll
+                      controller: scrollController,
                       shrinkWrap: true,
                       itemCount: _availableCurrencies.length,
                       itemBuilder: (context, index) {
@@ -330,8 +321,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   Widget _buildResultCard(BuildContext context) {
     final theme = Theme.of(context);
     final hasResult = _result != null && _amountController.text.isNotEmpty;
-
-    // Manejo seguro para evitar null
     final resultValue = _result ?? 0.0;
 
     return Container(

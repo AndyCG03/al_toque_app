@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  1 fila x 4 columnas fijo:
+    - minHeight = 40dp  -> 1 fila de grid (70*1 - 30 = 40)
+    - minWidth  = 250dp -> 4 columnas de grid (70*4 - 30 = 250)
+  resizeMode="none" evita que el usuario lo deje en otra proporción
+  (por ejemplo, arrastrándolo a 2 filas o 3 columnas por accidente).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_summary_layout"
+    android:resizeMode="none"
+    android:widgetCategory="home_screen" />
