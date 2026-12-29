@@ -1,10 +1,18 @@
-# AlToque — Tasas de cambio en Cuba
+<p align="center">
+  <img src="https://raw.githubusercontent.com/AndyCG03/andy_clemente_portfolio/main/public/projects/card-al-toque.webp" alt="Al Toque" width="100%">
+</p>
+
+<h1 align="center">Al Toque</h1>
+
+<p align="center">Tasas de cambio del mercado informal en Cuba</p>
+
+<p align="center">
+  <a href="https://github.com/AndyCG03/api-altoque-nestjs"><b>API</b></a>
+</p>
 
 App Flutter que consume la API REST de **elTOQUE** para consultar tasas de cambio
 (USD, EUR, MLC) en Cuba. Incluye calculadora de divisas, gráfica histórica y un
 _widget_ nativo para la pantalla de inicio de Android.
-
----
 
 ## Funcionalidades
 
@@ -15,8 +23,6 @@ _widget_ nativo para la pantalla de inicio de Android.
 | **Gráfica**  | Línea temporal histórica para 7, 30 o 90 días con _tooltip_ al tocar un punto (fecha + valor) y tarjeta de variación (valor inicial, final, cambio absoluto y porcentual). |
 | **Opciones** | Toggle modo oscuro, botón refrescar tasas, limpiar caché local, información de la app y fuente de datos. |
 | **Widget**   | Widget nativo Android que muestra USD/EUR/MLC horizontalmente con tema claro/oscuro, botón ↻ que actualiza las tasas sin abrir la app (visible solo cuando el widget mide ≥300dp). |
-
----
 
 ## Arquitectura
 
@@ -39,8 +45,6 @@ Tap ↻ en widget → TasasWidgetProvider.onReceive(REFRESH_ACTION) → HttpURLC
 ```
 
 El widget tiene su propio mecanismo de refresh que NO depende de la app. Usa `HttpURLConnection` en un `Thread` para llamar directamente a la API.
-
----
 
 ## Estructura del proyecto
 
@@ -77,16 +81,12 @@ android/app/src/main/res/
 └── xml/widget_info.xml              # Metadata: 180dp×40dp, resize horizontal
 ```
 
----
-
 ## Requisitos previos
 
 - Flutter SDK ≥3.16.0
 - Dart SDK ≥3.0.0
 - JDK 17
 - Dispositivo/emulador Android (API 21+)
-
----
 
 ## Configuración
 
@@ -119,8 +119,6 @@ para que el widget pueda usarlo en sus llamadas independientes.
 dart run build_runner build --delete-conflicting-outputs
 ```
 
----
-
 ## API
 
 **Base URL:** `https://altoque-api.devisisoft.com`  
@@ -143,8 +141,6 @@ corresponde al EUR. El mapeo se hace en dos niveles:
    `ECU` → `EUR` al parsear la respuesta de `/tasas`.
 2. **Pantalla Gráfica:** Al seleccionar EUR en el dropdown, se envía `ECU`
    como código de moneda a `/tasas/historial` (enviar `EUR` devuelve 400).
-
----
 
 ## Widget de Android
 
@@ -181,8 +177,6 @@ Flutter → MethodChannel.invokeMethod("updateWidget", data)
   → Broadcast a TasasWidgetProvider → RemoteViews update
 ```
 
----
-
 ## Build & Release
 
 ### Debug
@@ -214,8 +208,6 @@ lugar de un FAT APK de ~48MB).
 -keep class com.example.app.** { *; }
 ```
 
----
-
 ## Comandos de referencia
 
 | Comando | Descripción |
@@ -229,8 +221,6 @@ lugar de un FAT APK de ~48MB).
 | `dart run build_runner build --delete-conflicting-outputs` | Regenerar código Hive |
 | `flutter clean` | Limpiar builds anteriores |
 
----
-
 ## Decisiones técnicas
 
 | Decisión | Razón |
@@ -242,9 +232,14 @@ lugar de un FAT APK de ~48MB).
 | `updatePeriodMillis=1800000` (30 min) | Balance entre frescura de datos y batería; el refresh manual es instantáneo |
 | Estados de error genéricos ("No se pudo conectar con la API") | UX limpia; no se exponen detalles técnicos al usuario |
 
----
-
 ## Disclaimer
 
 Esta app no está afiliada ni respaldada por elTOQUE. Los datos mostrados
 provienen de su API pública y se presentan tal cual son servidos.
+
+---
+
+<p align="center">
+  <sub>Desarrollado por <a href="https://andyclemente.com"><b>Andy Clemente Gago</b></a><br>
+  <a href="https://andyclemente.com">andyclemente.com</a> · <a href="https://github.com/AndyCG03">GitHub</a> · <a href="https://www.linkedin.com/in/andy-clemente-gago/">LinkedIn</a></sub>
+</p>
