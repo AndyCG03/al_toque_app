@@ -81,6 +81,9 @@ class WidgetService {
         'trend_EUR': _encodeTrend(rates.tendencias?['EUR']),
         'trend_MLC': _encodeTrend(rates.tendencias?['MLC']),
         'is_dark': isDark,
+        'fecha': rates.date,
+        'hora': rates.hour,
+        'minutos': rates.minutes,
         if (apiKey.isNotEmpty) 'api_key': apiKey,
         if (baseUrl.isNotEmpty) 'base_url': baseUrl,
       });

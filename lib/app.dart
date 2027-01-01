@@ -119,23 +119,33 @@ class _HomeScreenState extends State<_HomeScreen> {
     final theme = Theme.of(context);
     final themeCubit = context.read<ThemeCubit>();
 
-    return Scaffold(
-      body: Column(
-        children: [
-          _buildAppBar(context, themeCubit),
-          Expanded(
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: _screens,
+    return BlocListener<RatesCubit, RatesState>(
+      listener: (context, state) {
+        if (state is RatesLoaded) {
+          WidgetService.updateWidget(
+            state.data,
+            isDark: themeCubit.isDark,
+            apiKey: dotenv.env['API_KEY'] ?? '',
+          );
+        }
+      },
+      child: Scaffold(
+        body: Column(
+          children: [
+            _buildAppBar(context, themeCubit),
+            Expanded(
+              child: IndexedStack(
+                index: _selectedIndex,
+                children: _screens,
+              ),
             ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
-        destinations: const [
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: (index) =>
+              setState(() => _selectedIndex = index),
+          destinations: const [
           NavigationDestination(
             icon: Icon(Icons.currency_exchange_outlined),
             selectedIcon: Icon(Icons.currency_exchange_rounded),
@@ -156,7 +166,8 @@ class _HomeScreenState extends State<_HomeScreen> {
             selectedIcon: Icon(Icons.settings_rounded),
             label: 'Opciones',
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

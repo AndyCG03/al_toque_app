@@ -7,8 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
-import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -28,8 +26,6 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, TasasSummaryWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
-            // Mismo mecanismo que el widget grande: ProgressBar nativo en
-            // vez de animar manualmente el ícono con setRotation.
             showLoadingState(context, manager, ids)
             Thread { fetchAndUpdateRates(context, manager, ids) }.start()
             return
@@ -47,7 +43,7 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
-        newOptions: Bundle
+        newOptions: android.os.Bundle
     ) {
         updateWidgetView(context, appWidgetManager, appWidgetId)
     }
@@ -76,31 +72,31 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_summary_layout)
 
-        val bgColor = if (isDark) Color.parseColor("#1E1E1E") else Color.WHITE
-        val textColor = if (isDark) Color.WHITE else Color.parseColor("#212121")
-        val accentColor = TasasWidgetProvider.getWidgetAccentColor(context, isDark)
-        val errorColor = Color.parseColor("#C62828")
-        val chipBg = if (isDark) Color.parseColor("#223A5A") else Color.parseColor("#1A1565C0")
+        val palette = widgetThemePalette(isDark)
 
-        views.setInt(R.id.widget_root, "setBackgroundColor", bgColor)
-        views.setInt(R.id.widget_refresh_container, "setBackgroundColor", chipBg)
-        views.setTextColor(R.id.widget_refresh, if (isError) errorColor else accentColor)
-        views.setTextColor(R.id.label_usd, accentColor)
-        views.setTextColor(R.id.label_eur, accentColor)
-        views.setTextColor(R.id.label_mlc, accentColor)
-        views.setTextColor(R.id.tv_usd, textColor)
-        views.setTextColor(R.id.tv_eur, textColor)
-        views.setTextColor(R.id.tv_mlc, textColor)
+        views.setInt(R.id.widget_root, "setBackgroundColor", palette.background)
+        views.setTextColor(R.id.widget_refresh, if (isError) palette.negative else palette.accent)
+        views.setTextColor(R.id.label_usd, palette.accent)
+        views.setTextColor(R.id.label_eur, palette.accent)
+        views.setTextColor(R.id.label_mlc, palette.accent)
+        views.setTextColor(R.id.tv_usd, palette.text)
+        views.setTextColor(R.id.tv_eur, palette.text)
+        views.setTextColor(R.id.tv_mlc, palette.text)
 
-        views.setTextViewText(R.id.label_usd, "USD")
-        views.setTextViewText(R.id.label_eur, "EUR")
-        views.setTextViewText(R.id.label_mlc, "MLC")
         views.setTextViewText(R.id.tv_usd, usdText)
         views.setTextViewText(R.id.tv_eur, eurText)
         views.setTextViewText(R.id.tv_mlc, mlcText)
         views.setTextViewText(R.id.widget_refresh, if (isError) "!" else "\u21bb")
 
-        // Refresh: mismo mecanismo que el widget grande (ProgressBar nativo).
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        views.setTextViewText(R.id.tv_trend_usd, trendText(prefs, "USD"))
+        views.setTextViewText(R.id.tv_trend_eur, trendText(prefs, "EUR"))
+        views.setTextViewText(R.id.tv_trend_mlc, trendText(prefs, "MLC"))
+        views.setTextColor(R.id.tv_trend_usd, trendColor(prefs, "USD", palette))
+        views.setTextColor(R.id.tv_trend_eur, trendColor(prefs, "EUR", palette))
+        views.setTextColor(R.id.tv_trend_mlc, trendColor(prefs, "MLC", palette))
+
         views.setViewVisibility(R.id.widget_refresh, if (isRefreshing) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_refresh_progress, if (isRefreshing) View.VISIBLE else View.GONE)
 
@@ -128,6 +124,34 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_refresh_container, refreshPi)
 
         appWidgetManager.updateAppWidget(appWidgetId, views)
+    }
+
+    private fun trendText(prefs: SharedPreferences, currency: String): String {
+        val raw = prefs.getString("trend_$currency", null).orEmpty()
+        if (raw.isBlank()) return ""
+
+        val direction = raw.substringBefore("|", "")
+        val difference = raw.substringAfter("|", "").toDoubleOrNull() ?: return ""
+
+        val arrow = when (direction) {
+            "subida" -> "\u2197"
+            "bajada" -> "\u2198"
+            else -> ""
+        }
+        if (arrow.isEmpty()) return ""
+
+        val sign = if (direction == "subida") "+" else "-"
+        return "$arrow $sign${String.format(Locale.US, "%.2f", difference)}"
+    }
+
+    private fun trendColor(prefs: SharedPreferences, currency: String, palette: WidgetThemePalette): Int {
+        val raw = prefs.getString("trend_$currency", null).orEmpty()
+        val direction = raw.substringBefore("|", "")
+        return when (direction) {
+            "subida" -> palette.positive
+            "bajada" -> palette.negative
+            else -> palette.secondaryText
+        }
     }
 
     private fun updateWidgetView(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
@@ -163,18 +187,26 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(text)
                 val tasas = json.getJSONObject("tasas")
+                val tendencias = json.optJSONObject("tendencias")
 
                 val usd = tasas.optDouble("USD", 0.0)
                 val eur = tasas.optDouble("ECU", tasas.optDouble("EUR", 0.0))
                 val mlc = tasas.optDouble("MLC", 0.0)
+                val fechaRaw = json.optString("fecha", "")
+                val parsedTime = parseHoraMinuto(fechaRaw)
+                val hora = parsedTime?.first ?: json.optInt("hora", 0)
+                val minutos = parsedTime?.second ?: json.optInt("minutos", 0)
 
                 prefs.edit().apply {
                     putString("usd", String.format(Locale.US, "%.2f", usd))
                     putString("eur", String.format(Locale.US, "%.2f", eur))
                     putString("mlc", String.format(Locale.US, "%.2f", mlc))
-                    putString("fecha", json.optString("fecha", ""))
-                    putInt("hora", json.optInt("hora", 0))
-                    putInt("minutos", json.optInt("minutos", 0))
+                    putString("trend_USD", encodeTrend(tendencias?.optJSONObject("USD")))
+                    putString("trend_EUR", encodeTrend(tendencias?.optJSONObject("EUR") ?: tendencias?.optJSONObject("ECU")))
+                    putString("trend_MLC", encodeTrend(tendencias?.optJSONObject("MLC")))
+                    putString("fecha", fechaRaw)
+                    putInt("hora", hora)
+                    putInt("minutos", minutos)
                     putLong("last_widget_refresh", System.currentTimeMillis())
                     remove("last_fetch_error")
                     apply()
@@ -218,5 +250,21 @@ class TasasSummaryWidgetProvider : AppWidgetProvider() {
         val lastError = prefs.getLong("last_fetch_error", 0L)
         if (lastError == 0L) return false
         return System.currentTimeMillis() - lastError < 10000
+    }
+
+    private fun encodeTrend(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val direction = obj.optString("direccion", "")
+        val difference = obj.optDouble("diferencia", Double.NaN)
+        if (direction.isBlank() || difference.isNaN()) return ""
+        return "$direction|${String.format(Locale.US, "%.2f", difference)}"
+    }
+
+    private fun parseHoraMinuto(fecha: String): Pair<Int, Int>? {
+        val timePart = fecha.substringAfter("T", "")
+        if (timePart.length < 5) return null
+        val hora = timePart.substring(0, 2).toIntOrNull() ?: return null
+        val minutos = timePart.substring(3, 5).toIntOrNull() ?: return null
+        return hora to minutos
     }
 }

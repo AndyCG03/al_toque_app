@@ -7,8 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
-import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -21,28 +19,6 @@ class TasasWidgetProvider : AppWidgetProvider() {
     companion object {
         const val REFRESH_ACTION = "com.example.app.REFRESH_WIDGET"
         const val PREFS_NAME = "widget_data"
-
-        private val COLOR_MAP = mapOf(
-            "blue" to Pair(Color.parseColor("#1565C0"), Color.parseColor("#64B5F6")),
-            "green" to Pair(Color.parseColor("#2E7D32"), Color.parseColor("#66BB6A")),
-            "red" to Pair(Color.parseColor("#C62828"), Color.parseColor("#EF5350")),
-            "orange" to Pair(Color.parseColor("#E65100"), Color.parseColor("#FF8A65")),
-            "teal" to Pair(Color.parseColor("#00695C"), Color.parseColor("#4DB6AC")),
-            "purple" to Pair(Color.parseColor("#6A1B9A"), Color.parseColor("#AB47BC")),
-        )
-
-        fun getWidgetAccentColor(context: Context, isDark: Boolean): Int {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val saved = prefs.getString("widget_color", "blue") ?: "blue"
-            val pair = COLOR_MAP[saved] ?: COLOR_MAP["blue"]!!
-            return if (isDark) pair.second else pair.first
-        }
-
-        // A partir de este alto (dp) se considera que el widget está en su
-        // variante de 2 filas y hay espacio para mostrar la tendencia.
-        // Con minHeight=40dp (1 fila) y maxResizeHeight=110dp (2 filas)
-        // definidos en widget_info.xml, 70dp cae justo entre ambos casos.
-        const val TREND_HEIGHT_THRESHOLD_DP = 70f
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -67,22 +43,9 @@ class TasasWidgetProvider : AppWidgetProvider() {
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
-        newOptions: Bundle
+        newOptions: android.os.Bundle
     ) {
-        // No hace falta guardar nada: cuando el usuario redimensiona,
-        // simplemente volvemos a pintar leyendo el alto actual en vivo.
         updateWidgetView(context, appWidgetManager, appWidgetId)
-    }
-
-    /**
-     * Alto actual real del widget (dp), leído directamente de las opciones
-     * que mantiene el sistema para este appWidgetId — no hace falta cachear
-     * nada nosotros mismos, esto siempre refleja el tamaño vigente.
-     */
-    private fun getHeightDp(appWidgetManager: AppWidgetManager, appWidgetId: Int): Float {
-        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        return if (minHeight > 0) minHeight.toFloat() else 40f
     }
 
     private fun showLoadingState(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -109,42 +72,42 @@ class TasasWidgetProvider : AppWidgetProvider() {
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_layout)
 
-        // Un solo color para todo el widget: ya no existe un panel
-        // "currency_card" con un tono de superficie distinto.
-        val bgColor = if (isDark) Color.parseColor("#1E1E1E") else Color.WHITE
-        val textColor = if (isDark) Color.WHITE else Color.parseColor("#212121")
-        val accentColor = getWidgetAccentColor(context, isDark)
-        val errorColor = Color.parseColor("#C62828")
+        val palette = widgetThemePalette(isDark)
 
-        views.setInt(R.id.widget_root, "setBackgroundColor", bgColor)
-        views.setTextColor(R.id.label_usd, accentColor)
-        views.setTextColor(R.id.label_eur, accentColor)
-        views.setTextColor(R.id.label_mlc, accentColor)
-        views.setTextColor(R.id.tv_usd, textColor)
-        views.setTextColor(R.id.tv_eur, textColor)
-        views.setTextColor(R.id.tv_mlc, textColor)
-        views.setTextColor(R.id.widget_refresh, if (isError) errorColor else accentColor)
+        views.setInt(R.id.widget_root, "setBackgroundColor", palette.background)
+        views.setTextColor(R.id.widget_header, palette.accent)
+        views.setTextColor(R.id.label_usd, palette.accent)
+        views.setTextColor(R.id.label_eur, palette.accent)
+        views.setTextColor(R.id.label_mlc, palette.accent)
+        views.setTextColor(R.id.tv_usd, palette.text)
+        views.setTextColor(R.id.tv_eur, palette.text)
+        views.setTextColor(R.id.tv_mlc, palette.text)
+        views.setTextColor(R.id.widget_refresh, if (isError) palette.negative else palette.accent)
+        views.setTextColor(R.id.widget_time, palette.secondaryText)
 
-        views.setTextViewText(R.id.label_usd, "USD")
-        views.setTextViewText(R.id.label_eur, "EUR")
-        views.setTextViewText(R.id.label_mlc, "MLC")
         views.setTextViewText(R.id.tv_usd, usdText)
         views.setTextViewText(R.id.tv_eur, eurText)
         views.setTextViewText(R.id.tv_mlc, mlcText)
         views.setTextViewText(R.id.widget_refresh, if (isError) "!" else "\u21bb")
 
-        // Tendencia: solo se llena/muestra si hay espacio (2 filas).
-        val showTrend = getHeightDp(appWidgetManager, appWidgetId) >= TREND_HEIGHT_THRESHOLD_DP
-        views.setViewVisibility(R.id.tv_trend_usd, if (showTrend) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.tv_trend_eur, if (showTrend) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.tv_trend_mlc, if (showTrend) View.VISIBLE else View.GONE)
-        if (showTrend) {
-            views.setTextViewText(R.id.tv_trend_usd, trendText(context, "USD"))
-            views.setTextViewText(R.id.tv_trend_eur, trendText(context, "EUR"))
-            views.setTextViewText(R.id.tv_trend_mlc, trendText(context, "MLC"))
-            views.setTextColor(R.id.tv_trend_usd, trendColor(context, "USD", textColor))
-            views.setTextColor(R.id.tv_trend_eur, trendColor(context, "EUR", textColor))
-            views.setTextColor(R.id.tv_trend_mlc, trendColor(context, "MLC", textColor))
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        views.setTextViewText(R.id.tv_trend_usd, trendText(prefs, "USD"))
+        views.setTextViewText(R.id.tv_trend_eur, trendText(prefs, "EUR"))
+        views.setTextViewText(R.id.tv_trend_mlc, trendText(prefs, "MLC"))
+        views.setTextColor(R.id.tv_trend_usd, trendColor(prefs, "USD", palette))
+        views.setTextColor(R.id.tv_trend_eur, trendColor(prefs, "EUR", palette))
+        views.setTextColor(R.id.tv_trend_mlc, trendColor(prefs, "MLC", palette))
+
+        val hora = prefs.getInt("hora", -1)
+        val minutos = prefs.getInt("minutos", -1)
+        if (hora >= 0 && minutos >= 0) {
+            views.setTextViewText(
+                R.id.widget_time,
+                "Actualizado: ${hora.toString().padStart(2, '0')}:${minutos.toString().padStart(2, '0')}"
+            )
+        } else {
+            views.setTextViewText(R.id.widget_time, "")
         }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -170,16 +133,13 @@ class TasasWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_refresh, refreshPi)
         views.setOnClickPendingIntent(R.id.widget_refresh_container, refreshPi)
 
-        // Refresh: mismo mecanismo que el widget resumen (ProgressBar nativo
-        // en vez del ícono con rotación manual).
         views.setViewVisibility(R.id.widget_refresh, if (isRefreshing) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_refresh_progress, if (isRefreshing) View.VISIBLE else View.GONE)
 
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
-    private fun trendText(context: Context, currency: String): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun trendText(prefs: SharedPreferences, currency: String): String {
         val raw = prefs.getString("trend_$currency", null).orEmpty()
         if (raw.isBlank()) return ""
 
@@ -197,14 +157,13 @@ class TasasWidgetProvider : AppWidgetProvider() {
         return "$arrow $sign${String.format(Locale.US, "%.2f", difference)}"
     }
 
-    private fun trendColor(context: Context, currency: String, fallbackColor: Int): Int {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun trendColor(prefs: SharedPreferences, currency: String, palette: WidgetThemePalette): Int {
         val raw = prefs.getString("trend_$currency", null).orEmpty()
         val direction = raw.substringBefore("|", "")
         return when (direction) {
-            "subida" -> Color.parseColor("#2E7D32") // verde
-            "bajada" -> Color.parseColor("#C62828") // rojo
-            else -> fallbackColor
+            "subida" -> palette.positive
+            "bajada" -> palette.negative
+            else -> palette.secondaryText
         }
     }
 
