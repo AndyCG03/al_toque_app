@@ -15,7 +15,7 @@ Run all commands from `C:\Almacen\Proyectos\Proyectos Flutter\al_toque\app`.
 - `flutter run`: start the app on the connected device or emulator.
 - `flutter analyze`: run static analysis with `flutter_lints`.
 - `flutter test`: execute widget/unit tests in `test/`.
-- `dart run build_runner build --delete-conflicting-outputs`: regenerate code for files like `lib/core/models/rate_model.g.dart`.
+- `flutter build apk --release --split-per-abi`: signed release APKs (needs `android/key.properties`).
 
 ## Coding Style & Naming Conventions
 Follow the default Flutter/Dart style enforced by `analysis_options.yaml`.

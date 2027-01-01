@@ -1,192 +1,210 @@
 import 'package:flutter/material.dart';
 
-class AppColors {
-  // --- Light ---
-  static const lightBackground = Color(0xFFF5F5F7);
-  static const lightSurface = Color(0xFFFFFFFF);
-  static const lightOnSurface = Color(0xFF1D1D1F);
-  static const lightSecondaryText = Color(0xFF6E6E73);
-  static const lightBorder = Color(0xFFE2E2E7);
-  static const lightAccent = Color(0xFF0071EB);
-  static const lightAccentContainer = Color(0xFFE8F1FE);
-
-  // --- Dark ---
-  static const darkBackground = Color(0xFF121214);
-  static const darkSurface = Color(0xFF1E1E21);
-  static const darkOnSurface = Color(0xFFF2F2F7);
-  static const darkSecondaryText = Color(0xFF8E8E93);
-  static const darkBorder = Color(0xFF2C2C2E);
-  static const darkAccent = Color(0xFF0A84FF);
-  static const darkAccentContainer = Color(0xFF1A2E4A);
-
-  static const positiveColor = Color(0xFF34C759);
-  static const negativeColor = Color(0xFFFF3B30);
-  static const warningColor = Color(0xFFFF9F0A);
+/// Identidad «Ida y vuelta, al toque».
+class Marca {
+  static const anil = Color(0xFF2340C4);
+  static const anilOscuro = Color(0xFF182E96);
+  static const mango = Color(0xFFFFB21A);
+  static const tinta = Color(0xFF0E1430);
+  static const arena = Color(0xFFF5F4F0);
+  static const noche = Color(0xFF0A0F24);
 }
 
+/// Colores propios que Material no contempla.
+@immutable
+class Tonos extends ThemeExtension<Tonos> {
+  final Color sube;
+  final Color baja;
+  final Color aviso;
+
+  const Tonos({required this.sube, required this.baja, required this.aviso});
+
+  static const claro = Tonos(
+    sube: Color(0xFF0A7250),
+    baja: Color(0xFFBD332C),
+    aviso: Color(0xFF8A5800),
+  );
+
+  static const oscuro = Tonos(
+    sube: Color(0xFF45D6A2),
+    baja: Color(0xFFFF8078),
+    aviso: Color(0xFFFFC452),
+  );
+
+  @override
+  Tonos copyWith({Color? sube, Color? baja, Color? aviso}) => Tonos(
+        sube: sube ?? this.sube,
+        baja: baja ?? this.baja,
+        aviso: aviso ?? this.aviso,
+      );
+
+  @override
+  Tonos lerp(Tonos? other, double t) => other == null
+      ? this
+      : Tonos(
+          sube: Color.lerp(sube, other.sube, t)!,
+          baja: Color.lerp(baja, other.baja, t)!,
+          aviso: Color.lerp(aviso, other.aviso, t)!,
+        );
+}
+
+extension TemaContexto on BuildContext {
+  ColorScheme get colores => Theme.of(this).colorScheme;
+  TextTheme get textos => Theme.of(this).textTheme;
+  Tonos get tonos => Theme.of(this).extension<Tonos>()!;
+}
+
+/// Cifras de ancho fijo para que los valores no "bailen" al actualizarse.
+const List<FontFeature> kCifras = [FontFeature.tabularFigures()];
+
 class AppTheme {
-  static ThemeData light() {
+  static ThemeData light() => _base(
+        const ColorScheme(
+          brightness: Brightness.light,
+          primary: Marca.anil,
+          onPrimary: Colors.white,
+          primaryContainer: Color(0xFFE5E9FB),
+          onPrimaryContainer: Marca.anilOscuro,
+          secondary: Marca.mango,
+          onSecondary: Marca.tinta,
+          secondaryContainer: Color(0xFFE5E9FB),
+          onSecondaryContainer: Marca.anilOscuro,
+          error: Color(0xFFBD332C),
+          onError: Colors.white,
+          surface: Colors.white,
+          onSurface: Marca.tinta,
+          onSurfaceVariant: Color(0xFF575D76),
+          surfaceContainerHighest: Color(0xFFECEBE6),
+          outline: Color(0xFFC9C6BC),
+          outlineVariant: Color(0xFFE6E3DA),
+        ),
+        Marca.arena,
+        Tonos.claro,
+      );
+
+  static ThemeData dark() => _base(
+        const ColorScheme(
+          brightness: Brightness.dark,
+          primary: Color(0xFF97A9FF),
+          onPrimary: Marca.noche,
+          primaryContainer: Color(0xFF222E68),
+          onPrimaryContainer: Color(0xFFDDE2FF),
+          secondary: Marca.mango,
+          onSecondary: Marca.tinta,
+          secondaryContainer: Color(0xFF222E68),
+          onSecondaryContainer: Color(0xFFDDE2FF),
+          error: Color(0xFFFF8078),
+          onError: Marca.noche,
+          surface: Color(0xFF131A37),
+          onSurface: Color(0xFFF1F3FC),
+          onSurfaceVariant: Color(0xFFA0A9C9),
+          surfaceContainerHighest: Color(0xFF1C2549),
+          outline: Color(0xFF3A4578),
+          outlineVariant: Color(0xFF252F59),
+        ),
+        Marca.noche,
+        Tonos.oscuro,
+      );
+
+  static ThemeData _base(ColorScheme c, Color fondo, Tonos tonos) {
+    TextStyle estilo(double size, FontWeight peso, [Color? color]) => TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: size,
+          fontWeight: peso,
+          color: color ?? c.onSurface,
+          height: 1.25,
+        );
+
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: AppColors.lightBackground,
-      colorScheme: ColorScheme(
-        brightness: Brightness.light,
-        primary: AppColors.lightAccent,
-        onPrimary: Colors.white,
-        primaryContainer: AppColors.lightAccentContainer,
-        onPrimaryContainer: AppColors.lightAccent,
-        secondary: AppColors.lightSecondaryText,
-        onSecondary: Colors.white,
-        error: AppColors.negativeColor,
-        onError: Colors.white,
-        background: AppColors.lightBackground,
-        onBackground: AppColors.lightOnSurface,
-        surface: AppColors.lightSurface,
-        onSurface: AppColors.lightOnSurface,
-        surfaceVariant: AppColors.lightBorder,
-        onSurfaceVariant: AppColors.lightSecondaryText,
-        outline: AppColors.lightBorder,
+      colorScheme: c,
+      fontFamily: 'Manrope',
+      scaffoldBackgroundColor: fondo,
+      extensions: [tonos],
+      textTheme: TextTheme(
+        displayLarge: estilo(44, FontWeight.w800).copyWith(letterSpacing: -1.5),
+        displayMedium: estilo(34, FontWeight.w800).copyWith(letterSpacing: -1),
+        headlineMedium:
+            estilo(26, FontWeight.w800).copyWith(letterSpacing: -0.5),
+        titleLarge: estilo(20, FontWeight.w700),
+        titleMedium: estilo(16, FontWeight.w700),
+        titleSmall: estilo(14, FontWeight.w700),
+        bodyLarge: estilo(16, FontWeight.w500),
+        bodyMedium: estilo(14, FontWeight.w500),
+        bodySmall: estilo(12.5, FontWeight.w500, c.onSurfaceVariant),
+        labelLarge: estilo(14, FontWeight.w700),
+        labelMedium: estilo(12.5, FontWeight.w600, c.onSurfaceVariant),
+        labelSmall: estilo(11.5, FontWeight.w600, c.onSurfaceVariant),
       ),
-      appBarTheme: const AppBarTheme(
-        elevation: 0,
+      appBarTheme: AppBarTheme(
+        backgroundColor: fondo,
         surfaceTintColor: Colors.transparent,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.lightSurface,
-        indicatorColor: AppColors.lightAccentContainer,
         elevation: 0,
-        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
-              color: AppColors.lightAccent,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            );
-          }
-          return const TextStyle(
-            color: AppColors.lightSecondaryText,
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(
-              color: AppColors.lightAccent,
-              size: 22,
-            );
-          }
-          return const IconThemeData(
-            color: AppColors.lightSecondaryText,
-            size: 22,
-          );
-        }),
+        titleTextStyle: estilo(18, FontWeight.w800),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: AppColors.lightSurface,
+        margin: EdgeInsets.zero,
+        color: c.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(
-            color: AppColors.lightBorder,
-            width: 1,
-          ),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: c.outlineVariant),
         ),
+        clipBehavior: Clip.antiAlias,
       ),
-      textTheme: _buildTextTheme(
-        AppColors.lightOnSurface,
-        AppColors.lightSecondaryText,
-      ),
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-    );
-  }
-
-  static ThemeData dark() {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.darkBackground,
-      colorScheme: ColorScheme(
-        brightness: Brightness.dark,
-        primary: AppColors.darkAccent,
-        onPrimary: Colors.white,
-        primaryContainer: AppColors.darkAccentContainer,
-        onPrimaryContainer: AppColors.darkAccent,
-        secondary: AppColors.darkSecondaryText,
-        onSecondary: Colors.white,
-        error: AppColors.negativeColor,
-        onError: Colors.white,
-        background: AppColors.darkBackground,
-        onBackground: AppColors.darkOnSurface,
-        surface: AppColors.darkSurface,
-        onSurface: AppColors.darkOnSurface,
-        surfaceVariant: AppColors.darkBorder,
-        onSurfaceVariant: AppColors.darkSecondaryText,
-        outline: AppColors.darkBorder,
+      chipTheme: ChipThemeData(
+        backgroundColor: c.surface,
+        selectedColor: c.primaryContainer,
+        side: BorderSide(color: c.outlineVariant),
+        labelStyle: estilo(13, FontWeight.w700),
+        shape: const StadiumBorder(),
+        showCheckmark: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.darkSurface,
-        indicatorColor: AppColors.darkAccentContainer,
+        backgroundColor: c.surface,
+        indicatorColor: c.primaryContainer,
         elevation: 0,
-        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
-              color: AppColors.darkAccent,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            );
-          }
-          return const TextStyle(
-            color: AppColors.darkSecondaryText,
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(
-              color: AppColors.darkAccent,
-              size: 22,
-            );
-          }
-          return const IconThemeData(
-            color: AppColors.darkSecondaryText,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => estilo(
+            11.5,
+            s.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w600,
+            s.contains(WidgetState.selected) ? c.primary : c.onSurfaceVariant,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
             size: 22,
-          );
-        }),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: AppColors.darkSurface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(
-            color: AppColors.darkBorder,
-            width: 1,
+            color: s.contains(WidgetState.selected)
+                ? c.primary
+                : c.onSurfaceVariant,
           ),
         ),
       ),
-      textTheme: _buildTextTheme(
-        AppColors.darkOnSurface,
-        AppColors.darkSecondaryText,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 52),
+          textStyle: estilo(15, FontWeight.w800),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
       ),
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-    );
-  }
-
-  static TextTheme _buildTextTheme(Color primary, Color secondary) {
-    return TextTheme(
-      displayLarge: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, color: primary),
-      displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: primary),
-      displaySmall: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: primary),
-      bodyMedium: TextStyle(fontSize: 14, color: primary),
-      bodySmall: TextStyle(fontSize: 12, color: secondary),
-      labelSmall: TextStyle(fontSize: 11, color: secondary),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          textStyle: estilo(14, FontWeight.w700),
+          side: BorderSide(color: c.outline),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+      ),
     );
   }
 }

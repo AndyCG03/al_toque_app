@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_ida">#FFFFFF</color>
+    <color name="splash_background">#0A0F24</color>
+    <color name="widget_bg">#131A37</color>
+    <color name="widget_stroke">#252F59</color>
+    <color name="widget_text">#F1F3FC</color>
+    <color name="widget_text_secondary">#A0A9C9</color>
+    <color name="widget_accent">#97A9FF</color>
+</resources>

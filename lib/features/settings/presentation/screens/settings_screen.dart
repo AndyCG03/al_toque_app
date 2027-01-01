@@ -1,232 +1,167 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
-import 'package:tasas_eltoque/core/services/widget_service.dart';
+import 'package:tasas_eltoque/core/config.dart';
+import 'package:tasas_eltoque/core/cubit/market_cubit.dart';
+import 'package:tasas_eltoque/core/cubit/prefs_cubit.dart';
+import 'package:tasas_eltoque/core/models/currency.dart';
+import 'package:tasas_eltoque/core/theme/app_theme.dart';
 import 'package:tasas_eltoque/core/theme/theme_cubit.dart';
+import 'package:tasas_eltoque/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:tasas_eltoque/shared/brand_mark.dart';
+import 'package:tasas_eltoque/shared/ui.dart';
+import 'package:tasas_eltoque/shared/widget_pinner.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final tema = context.watch<ThemeCubit>().state;
+    final favoritas = context.watch<PrefsCubit>().state.favoritas;
+    final prefs = context.read<PrefsCubit>();
+    final disponibles = [
+      for (final m in kInformales)
+        if (!favoritas.contains(m.codigo)) m,
+    ];
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Opciones', style: theme.textTheme.displaySmall),
-          const SizedBox(height: 24),
-          _buildSectionTitle(context, 'Apariencia'),
-          const SizedBox(height: 10),
-          _buildThemeToggle(context),
-          const SizedBox(height: 24),
-          _buildSectionTitle(context, 'Datos'),
-          const SizedBox(height: 10),
-          _buildCacheInfo(context),
-          const SizedBox(height: 10),
-          _buildMlcNote(context),
-          const SizedBox(height: 24),
-          _buildSectionTitle(context, 'Acerca de'),
-          const SizedBox(height: 10),
-          _buildAboutCard(context),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle(BuildContext context, String title) {
-    final theme = Theme.of(context);
-    return Text(
-      title.toUpperCase(),
-      style: theme.textTheme.labelSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-      ),
-    );
-  }
-
-  Widget _buildThemeToggle(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return BlocBuilder<ThemeCubit, dynamic>(
-      builder: (context, state) {
-        final themeCubit = context.read<ThemeCubit>();
-        final isDark = themeCubit.isDark;
-
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                      color: theme.colorScheme.primary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        const TituloSeccion('Apariencia'),
+        SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: ThemeMode.system, label: Text('Sistema')),
+            ButtonSegment(value: ThemeMode.light, label: Text('Claro')),
+            ButtonSegment(value: ThemeMode.dark, label: Text('Oscuro')),
+          ],
+          selected: {tema},
+          onSelectionChanged: (s) => context.read<ThemeCubit>().elegir(s.first),
+        ),
+        const TituloSeccion('Mis monedas'),
+        Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: favoritas.length,
+                onReorderItem: prefs.mover,
+                itemBuilder: (context, i) {
+                  final codigo = favoritas[i];
+                  return ListTile(
+                    key: ValueKey(codigo),
+                    leading: MonedaBadge(codigo, size: 36),
+                    title: Text(monedaDe(codigo).corto,
+                        style: context.textos.titleSmall),
+                    subtitle: Text(i == 0 ? 'Principal' : 'En portada'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('Modo oscuro', style: theme.textTheme.titleSmall),
-                        Text(
-                          isDark ? 'Activado' : 'Desactivado',
-                          style: theme.textTheme.labelSmall,
+                        if (favoritas.length > 1)
+                          IconButton(
+                            tooltip: 'Quitar',
+                            onPressed: () => prefs.alternar(codigo),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Icon(Icons.drag_handle_rounded),
+                          ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-                Switch(
-                  value: isDark,
-                  onChanged: (_) => themeCubit.toggle(),
-                  activeColor: theme.colorScheme.primary,
-                  activeTrackColor: theme.colorScheme.primaryContainer,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildCacheInfo(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return BlocBuilder<RatesCubit, RatesState>(
-      builder: (context, state) {
-        String cacheStatus = 'Sin datos en caché';
-        String cacheDate = '';
-
-        if (state is RatesLoaded) {
-          cacheStatus = 'Datos disponibles offline';
-          cacheDate = 'Última actualización: ${state.data.date} ${state.data.timeFormatted}';
-        } else if (state is RatesError && state.cachedData != null) {
-          cacheStatus = 'Datos en caché (sin conexión)';
-          cacheDate = 'Última actualización: ${state.cachedData!.date} ${state.cachedData!.timeFormatted}';
-        }
-
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.storage_rounded,
-                  color: theme.colorScheme.primary,
-                  size: 22,
-                ),
-                const SizedBox(width: 14),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(cacheStatus, style: theme.textTheme.titleSmall),
-                    if (cacheDate.isNotEmpty)
-                      Text(cacheDate, style: theme.textTheme.labelSmall),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildMlcNote(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        'La referencia de MLC puede variar ligeramente respecto a la publicación principal delTOQUE.',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAboutCard(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.currency_exchange_rounded,
-                      color: theme.colorScheme.primary,
-                      size: 22,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  );
+                },
+              ),
+              if (disponibles.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Wrap(
+                    spacing: 8,
                     children: [
-                      Text('Tasas elTOQUE', style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
-                      Text('v1.2.2', style: theme.textTheme.labelSmall),
+                      for (final m in disponibles)
+                        ActionChip(
+                          avatar: const Icon(Icons.add_rounded, size: 16),
+                          label: Text(m.corto),
+                          onPressed: () => prefs.alternar(m.codigo),
+                        ),
                     ],
                   ),
                 ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text(
+            'Arrastra para ordenar. La primera es la grande, y los widgets usan '
+            'este mismo orden.',
+            style: context.textos.bodySmall,
+          ),
+        ),
+        const TituloSeccion('Widgets'),
+        const BotonesWidget(),
+        const TituloSeccion('General'),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.auto_stories_outlined),
+                title: const Text('Ver la introducción'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const OnboardingScreen(repaso: true),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.delete_sweep_outlined),
+                title: const Text('Borrar datos guardados'),
+                subtitle: const Text('Y volver a descargarlos'),
+                onTap: () async {
+                  final mensajero = ScaffoldMessenger.of(context);
+                  await context.read<MarketCubit>().borrarCache();
+                  mensajero.showSnackBar(
+                    const SnackBar(content: Text('Datos actualizados')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const TituloSeccion('Acerca de'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              children: [
+                const BrandMark(size: 64, insignia: true),
+                const SizedBox(height: 10),
+                const Logotipo(size: 24),
+                Text('Versión $kAppVersion', style: context.textos.bodySmall),
+                const SizedBox(height: 12),
+                Text(
+                  'Datos: elTOQUE (tasas.eltoque.com). alTOQUE es una app '
+                  'independiente, sin afiliación con elTOQUE ni con entidades '
+                  'financieras. Los valores son de referencia.',
+                  textAlign: TextAlign.center,
+                  style: context.textos.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                Text('Desarrollado por Ing. Andy Clemente',
+                    style: context.textos.labelMedium),
               ],
             ),
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 16),
-            Text(
-              'Fuente de datos',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Las tasas se obtienen de la API de elTOQUE, que extrae datos de ofertas '
-                  'de compra y venta en el mercado informal.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Datos referenciales',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Los valores mostrados son referenciales y no constituyen una oferta '
-                  'de compra o venta. elTOQUE no es responsable del uso que hagas de estos datos.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 16),
-            Text(
-              'Desarrollado por Ing. Andy Clemente',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

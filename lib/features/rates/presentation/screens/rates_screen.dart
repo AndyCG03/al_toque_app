@@ -1,13 +1,15 @@
-﻿import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
-import 'package:tasas_eltoque/core/models/rate_model.dart';
+import 'package:tasas_eltoque/core/cubit/market_cubit.dart';
+import 'package:tasas_eltoque/core/cubit/prefs_cubit.dart';
+import 'package:tasas_eltoque/core/format.dart';
+import 'package:tasas_eltoque/core/models/currency.dart';
+import 'package:tasas_eltoque/core/models/market.dart';
 import 'package:tasas_eltoque/core/theme/app_theme.dart';
+import 'package:tasas_eltoque/features/rates/presentation/screens/detail_screen.dart';
+import 'package:tasas_eltoque/features/rates/presentation/widgets/formal_view.dart';
+import 'package:tasas_eltoque/features/rates/presentation/widgets/share_sheet.dart';
+import 'package:tasas_eltoque/shared/ui.dart';
 
 class RatesScreen extends StatefulWidget {
   const RatesScreen({super.key});
@@ -17,512 +19,403 @@ class RatesScreen extends StatefulWidget {
 }
 
 class _RatesScreenState extends State<RatesScreen> {
-  final GlobalKey _captureKey = GlobalKey();
-  bool _sharing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // Cargar datos al abrir la app
-    context.read<RatesCubit>().loadInitial();
-  }
-
-  Future<void> _shareRates() async {
-    setState(() => _sharing = true);
-    try {
-      final boundary = _captureKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 2.5);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-
-      final dir = Directory.systemTemp;
-      final file = File('${dir.path}/tasas.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
-
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'Tasas de Cambio - alTOQUE',
-      );
-    } catch (_) {
-      // Ignorar errores de share
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
+  bool _formal = false;
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<RatesCubit, RatesState>(
-      builder: (context, state) {
-        return RefreshIndicator(
-          onRefresh: () async {
-            // Al hacer refresh, obtener datos del servidor
-            await context.read<RatesCubit>().refresh();
-          },
-          color: Theme.of(context).colorScheme.primary,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(20),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    _buildHeader(context, state),
-                    const SizedBox(height: 16),
-                    RepaintBoundary(
-                      key: _captureKey,
-                      child: _buildContent(context, state),
-                    ),
-                    if (state is RatesLoaded || (state is RatesError && state.cachedData != null)) ...[
-                      const SizedBox(height: 12),
-                      _buildShareButton(context),
-                    ],
-                  ]),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+    final state = context.watch<MarketCubit>().state;
+    final favoritas = context.watch<PrefsCubit>().state.favoritas;
 
-  Widget _buildHeader(BuildContext context, RatesState state) {
-    final theme = Theme.of(context);
-    RateModel? data;
-    bool fromCache = false;
-
-    if (state is RatesLoaded) {
-      data = state.data;
-      fromCache = state.fromCache;
-    } else if (state is RatesError && state.cachedData != null) {
-      data = state.cachedData;
-      fromCache = true;
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Tasas de Cambio',
-          style: theme.textTheme.displaySmall,
-        ),
-        if (data != null) ...[
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(
-                Icons.access_time_outlined,
-                size: 14,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                _formatLastUpdate(data.date, data.timeFormatted),
-                style: theme.textTheme.labelMedium,
-              ),
-              if (fromCache) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.warningColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'Caché',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.warningColor,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-        if (state is RatesLoading) ...[
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            minHeight: 2,
-            backgroundColor: Colors.transparent,
-          ),
-        ],
-        if (state is RatesError && state.cachedData == null) ...[
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.negativeColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state.message,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.negativeColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => context.read<RatesCubit>().refresh(),
-                    icon: Icon(Icons.refresh_rounded, size: 16, color: AppColors.negativeColor),
-                    label: Text(
-                      'Reintentar',
-                      style: TextStyle(color: AppColors.negativeColor),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildContent(BuildContext context, RatesState state) {
-    if (state is RatesLoading) {
-      return _buildLoadingShimmer(context);
-    }
-
-    if (state is RatesLoaded) {
-      return _buildRatesList(context, state.data);
-    }
-
-    if (state is RatesError && state.cachedData != null) {
-      return _buildRatesList(context, state.cachedData!);
-    }
-
-    return _buildEmptyState(context);
-  }
-
-  final List<String> _allowedCurrencies = ['USD', 'EUR', 'MLC'];
-
-  Widget _buildRatesList(BuildContext context, RateModel data) {
-    final theme = Theme.of(context);
-
-    final entries = data.tasas.entries
-        .where((entry) => _allowedCurrencies.contains(entry.key))
-        .toList();
-
-    if (entries.isEmpty) {
-      return Center(
-        child: Column(
-          children: [
-            Icon(
-              Icons.info_outline,
-              size: 48,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'No hay tasas disponibles',
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ),
-      );
-    }
-
-    entries.sort((a, b) {
-      final order = ['USD', 'EUR', 'MLC'];
-      final aIndex = order.indexOf(a.key);
-      final bIndex = order.indexOf(b.key);
-      if (aIndex == -1) return 1;
-      if (bIndex == -1) return -1;
-      return aIndex.compareTo(bIndex);
-    });
-
-    return Column(
-      children: entries.map((entry) {
-        return _RateCard(
-          currency: entry.key,
-          rate: entry.value,
-          tendencia: data.tendencias?[entry.key],
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildLoadingShimmer(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: List.generate(3, (index) => _ShimmerCard(theme: theme)),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return RefreshIndicator(
+      onRefresh: () => context.read<MarketCubit>().actualizar(forzar: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         children: [
-          Icon(
-            Icons.currency_exchange_outlined,
-            size: 56,
-            color: theme.colorScheme.onSurfaceVariant,
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('Informal')),
+              ButtonSegment(value: true, label: Text('Oficial y bancos')),
+            ],
+            selected: {_formal},
+            onSelectionChanged: (s) => setState(() => _formal = s.first),
           ),
-          const SizedBox(height: 16),
-          Text(
-            'No hay datos disponibles',
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Desliza hacia arriba para actualizar',
-            style: theme.textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
+          const SizedBox(height: 10),
+          // La hora es la del mercado informal: en la vista oficial cada
+          // entidad lleva su propia fecha.
+          if (!_formal || state.error != null) _Estado(state: state),
+          if (_formal)
+            ..._vistaFormal(context, state)
+          else
+            ..._vistaInformal(context, state, favoritas),
         ],
       ),
     );
   }
 
-  Widget _buildShareButton(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: _sharing ? null : _shareRates,
-        icon: _sharing
-            ? SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
-        )
-            : const Icon(Icons.share_rounded, size: 18),
-        label: Text(_sharing ? 'Generando captura…' : 'Compartir captura'),
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-          foregroundColor: theme.colorScheme.primary,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-        ),
-      ),
-    );
+  List<Widget> _sinDatos(BuildContext context, MarketState state) => [
+        if (state.actualizando)
+          const _Esqueleto()
+        else
+          EstadoVacio(
+            icono: Icons.cloud_off_rounded,
+            titulo: 'Todavía no hay tasas',
+            detalle: state.error ?? 'Desliza hacia abajo para actualizar.',
+            onReintentar: () =>
+                context.read<MarketCubit>().actualizar(forzar: true),
+          ),
+      ];
+
+  List<Widget> _vistaFormal(BuildContext context, MarketState state) {
+    final formales = state.formales;
+    if (formales == null) return _sinDatos(context, state);
+    return [VistaFormal(formales: formales, mercado: state.mercado)];
   }
 
-  String _formatLastUpdate(String date, String time) {
-    try {
-      final parts = date.split('-');
-      if (parts.length != 3) return '$date $time';
-      final d = DateTime(
-        int.parse(parts[0]),
-        int.parse(parts[1]),
-        int.parse(parts[2]),
-        int.parse(time.split(':')[0]),
-        int.parse(time.split(':')[1]),
-      );
-      final diff = DateTime.now().difference(d);
-      if (diff.inMinutes < 1) return 'Actualizado hace unos segundos';
-      if (diff.inMinutes < 60) return 'Actualizado hace ${diff.inMinutes} min';
-      return 'Actualizado hace ${diff.inHours} h';
-    } catch (_) {
-      return '$date $time';
-    }
+  List<Widget> _vistaInformal(
+    BuildContext context,
+    MarketState state,
+    List<String> favoritas,
+  ) {
+    final mercado = state.mercado;
+    if (mercado == null) return _sinDatos(context, state);
+
+    final destacadas = [
+      for (final codigo in favoritas)
+        if (mercado.tasa(codigo) case final tasa?) tasa,
+    ];
+    final ordenadas = [...mercado.tasas]
+      ..sort((a, b) => ordenDe(a.codigo).compareTo(ordenDe(b.codigo)));
+
+    const titulos = {
+      Grupo.divisa: 'Divisas',
+      Grupo.pago: 'Pagos',
+      Grupo.cripto: 'Cripto',
+    };
+
+    return [
+      if (destacadas.isNotEmpty) _Destacadas(destacadas),
+      for (final grupo in Grupo.values)
+        if (ordenadas.any((t) => monedaDe(t.codigo).grupo == grupo)) ...[
+          TituloSeccion(titulos[grupo]!),
+          Card(
+            child: Column(
+              children: [
+                for (final (i, tasa) in ordenadas
+                    .where((t) => monedaDe(t.codigo).grupo == grupo)
+                    .indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 70),
+                  _Fila(
+                    tasa: tasa,
+                    puntos: state.historico?.serie(tasa.codigo, dias: 30) ??
+                        const [],
+                    favorita: favoritas.contains(tasa.codigo),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        onPressed: () => mostrarCompartir(context, mercado),
+        icon: const Icon(Icons.share_rounded, size: 18),
+        label: const Text('Compartir tasas'),
+      ),
+      const NotaFuente(),
+    ];
   }
 }
 
-// ─── RATE CARD ───────────────────────────────────────────────────────────────
+void _abrirDetalle(BuildContext context, String codigo) {
+  Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => DetailScreen(codigo: codigo)),
+  );
+}
 
-class _RateCard extends StatelessWidget {
-  final String currency;
-  final double rate;
-  final dynamic tendencia;
+/// Cuándo se actualizó y, si algo falló, qué pasó.
+class _Estado extends StatelessWidget {
+  final MarketState state;
 
-  const _RateCard({
-    required this.currency,
-    required this.rate,
-    this.tendencia,
-  });
-
-  static const Map<String, String> _currencyNames = {
-    'USD': 'Dólar Estadounidense',
-    'EUR': 'Euro',
-    'MLC': 'Moneda Libre Convertible',
-  };
-
-  static const Map<String, String> _currencySymbols = {
-    'USD': '\$',
-    'EUR': '€',
-    'MLC': 'MLC',
-  };
-
-  String? get _direccion =>
-      (tendencia is Map) ? (tendencia['direccion'] as String?) : null;
-
-  double? get _diferencia =>
-      (tendencia is Map) ? ((tendencia['diferencia'] as num?)?.toDouble()) : null;
-
-  bool get _showsTrend {
-    return _direccion == 'subida' || _direccion == 'bajada';
-  }
-
-  bool get _isUp => _direccion == 'subida';
+  const _Estado({required this.state});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final mercado = state.mercado;
+    if (mercado == null) return const SizedBox(height: 4);
 
-    final name = _currencyNames[currency] ?? currency;
-    final symbol = _currencySymbols[currency] ?? currency;
+    final atrasado =
+        DateTime.now().difference(mercado.actualizado).inHours >= 3;
+    final color = atrasado || state.error != null
+        ? context.tonos.aviso
+        : context.colores.onSurfaceVariant;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          _currencyIcon(currency, theme),
-                          const SizedBox(width: 10),
-                          Text(
-                            currency,
-                            style: theme.textTheme.titleMedium,
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Row(
+        children: [
+          state.actualizando
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  state.error != null
+                      ? Icons.cloud_off_rounded
+                      : Icons.schedule_rounded,
+                  size: 14,
+                  color: color,
+                ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              state.error != null
+                  ? '${state.error} Datos de ${hace(mercado.actualizado)}.'
+                  : 'elTOQUE actualizó ${hace(mercado.actualizado)}',
+              style: context.textos.labelMedium!.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Las monedas del usuario, grandes y a primera vista.
+class _Destacadas extends StatelessWidget {
+  final List<Tasa> tasas;
+
+  const _Destacadas(this.tasas);
+
+  @override
+  Widget build(BuildContext context) {
+    final principal = tasas.first;
+    final resto = tasas.skip(1).toList();
+    const tenue = Color(0xCCFFFFFF);
+
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Marca.anil, Marca.anilOscuro],
+          ),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => _abrirDetalle(context, principal.codigo),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '1 ${monedaDe(principal.codigo).corto} · '
+                      '${monedaDe(principal.codigo).nombre}',
+                      style: context.textos.labelLarge!.copyWith(color: tenue),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: fmtValor(principal.valor)),
+                            TextSpan(
+                              text: '  CUP',
+                              style: context.textos.titleLarge!
+                                  .copyWith(color: Marca.mango),
+                            ),
+                          ],
+                        ),
+                        style: context.textos.displayLarge!.copyWith(
+                          color: Colors.white,
+                          fontFeatures: kCifras,
+                        ),
+                      ),
+                    ),
+                    Variacion(principal, detallada: true, sobreAnil: true),
+                  ],
+                ),
+              ),
+            ),
+            if (resto.isNotEmpty) ...[
+              const Divider(height: 1, color: Color(0x33FFFFFF)),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final porFila = resto.length < 3 ? resto.length : 3;
+                    return Wrap(
+                      children: [
+                        for (final t in resto)
+                          SizedBox(
+                            width: box.maxWidth / porFila,
+                            child: _Mini(t),
                           ),
-                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Mini extends StatelessWidget {
+  final Tasa tasa;
+
+  const _Mini(this.tasa);
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _abrirDetalle(context, tasa.codigo),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '1 ${monedaDe(tasa.codigo).corto}',
+              style: context.textos.labelSmall!
+                  .copyWith(color: const Color(0xCCFFFFFF)),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                fmtValor(tasa.valor),
+                style: context.textos.titleLarge!.copyWith(
+                  color: Colors.white,
+                  fontFeatures: kCifras,
+                ),
+              ),
+            ),
+            Variacion(tasa, sobreAnil: true),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fila extends StatelessWidget {
+  final Tasa tasa;
+  final List<Punto> puntos;
+  final bool favorita;
+
+  const _Fila({
+    required this.tasa,
+    required this.puntos,
+    required this.favorita,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final moneda = monedaDe(tasa.codigo);
+    final v = tasa.variacion ?? 0;
+
+    return InkWell(
+      onTap: () => _abrirDetalle(context, tasa.codigo),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            MonedaBadge(tasa.codigo),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          moneda.corto,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textos.titleMedium,
+                        ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        name,
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      if (favorita) ...[
+                        const SizedBox(width: 4),
+                        const Icon(Icons.star_rounded,
+                            size: 14, color: Marca.mango),
+                      ],
                     ],
                   ),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_showsTrend)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        _isUp
-                                            ? Icons.arrow_upward_rounded
-                                            : Icons.arrow_downward_rounded,
-                                        size: 16,
-                                        color: _isUp
-                                            ? AppColors.positiveColor
-                                            : AppColors.negativeColor,
-                                      ),
-                                      if (_diferencia != null && _diferencia! > 0) ...[
-                                        const SizedBox(width: 2),
-                                        Text(
-                                          '${_isUp ? '+' : '-'}${_diferencia!.toStringAsFixed(2)}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: _isUp
-                                                ? AppColors.positiveColor
-                                                : AppColors.negativeColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              Text(
-                                currency == 'MLC' && rate == 0
-                                    ? 'N/A'
-                                    : '${rate.toStringAsFixed(2)} CUP',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          'por 1 $symbol',
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
+                  Text(
+                    moneda.nombre,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textos.bodySmall,
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _currencyIcon(String currency, ThemeData theme) {
-    final bgColor = theme.colorScheme.primaryContainer;
-    final textColor = theme.colorScheme.primary;
-
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Center(
-        child: Text(
-          _currencySymbols[currency]?.take(2) ?? currency.take(2),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: textColor,
-          ),
+            ),
+            const SizedBox(width: 8),
+            Sparkline(
+              puntos,
+              width: 48,
+              color: v == 0
+                  ? context.colores.primary
+                  : v > 0
+                      ? context.tonos.sube
+                      : context.tonos.baja,
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 88,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      fmtValor(tasa.valor),
+                      style: context.textos.titleMedium!
+                          .copyWith(fontFeatures: kCifras),
+                    ),
+                  ),
+                  Variacion(tasa),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-// ─── SHIMMER CARD ──────────────────────────────────────────────────────────
-
-class _ShimmerCard extends StatefulWidget {
-  final ThemeData theme;
-  const _ShimmerCard({required this.theme});
+/// Marcadores mientras llega la primera respuesta.
+class _Esqueleto extends StatefulWidget {
+  const _Esqueleto();
 
   @override
-  State<_ShimmerCard> createState() => _ShimmerCardState();
+  State<_Esqueleto> createState() => _EsqueletoState();
 }
 
-class _ShimmerCardState extends State<_ShimmerCard> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat();
-    _animation = Tween<double>(begin: -1.0, end: 2.0).animate(_controller);
-  }
+class _EsqueletoState extends State<_Esqueleto>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    lowerBound: 0.45,
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -532,71 +425,24 @@ class _ShimmerCardState extends State<_ShimmerCard> with SingleTickerProviderSta
 
   @override
   Widget build(BuildContext context) {
-    final theme = widget.theme;
-    final baseColor = theme.colorScheme.surfaceVariant;
-    final highlightColor = theme.colorScheme.surface;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: AnimatedBuilder(
-            animation: _animation,
-            builder: (context, child) {
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          _shimmerBox(34, 34, baseColor, highlightColor, borderRadius: 10),
-                          const SizedBox(width: 10),
-                          _shimmerBox(60, 16, baseColor, highlightColor),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      _shimmerBox(110, 12, baseColor, highlightColor),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _shimmerBox(80, 18, baseColor, highlightColor),
-                      const SizedBox(height: 4),
-                      _shimmerBox(50, 12, baseColor, highlightColor),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+    return Semantics(
+      label: 'Cargando tasas',
+      child: FadeTransition(
+        opacity: _controller,
+        child: Column(
+          children: [
+            for (final alto in const [170.0, 66.0, 66.0, 66.0, 66.0])
+              Container(
+                height: alto,
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: context.colores.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
-
-  Widget _shimmerBox(double w, double h, Color base, Color highlight, {double borderRadius = 6}) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (ctx, child) {
-        return Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            color: Color.lerp(base, highlight, (_animation.value + 1) / 3.0)!,
-            borderRadius: BorderRadius.circular(borderRadius),
-          ),
-        );
-      },
-    );
-  }
-}
-
-// ─── EXTENSIONES ─────────────────────────────────────────────────────────────
-
-extension StringTake on String {
-  String take(int n) => length <= n ? this : substring(0, n);
 }

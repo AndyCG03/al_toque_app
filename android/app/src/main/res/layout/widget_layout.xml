@@ -1,95 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Spacious 2x4 widget: title, rates with variation, and update time. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:paddingLeft="12dp"
-    android:paddingTop="7dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="6dp">
+    android:paddingStart="14dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/widget_logo"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_brand_mark" />
+
         <TextView
             android:id="@+id/widget_header"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="Tasas al toque"
+            android:maxLines="1"
+            android:text="alTOQUE"
+            android:textColor="@color/widget_text"
             android:textSize="13sp"
             android:textStyle="bold" />
-        <LinearLayout
+
+        <TextView
+            android:id="@+id/widget_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="11sp" />
+
+        <FrameLayout
             android:id="@+id/widget_refresh_container"
-            android:layout_width="36dp"
-            android:layout_height="30dp"
-            android:gravity="center">
+            android:layout_width="32dp"
+            android:layout_height="28dp"
+            android:contentDescription="@string/widget_actualizar">
+
             <TextView
                 android:id="@+id/widget_refresh"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="Actualizar"
-                android:text="&#x21BB;"
-                android:textSize="19sp" />
+                android:layout_gravity="center"
+                android:text="↻"
+                android:textColor="@color/widget_accent"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
             <ProgressBar
                 android:id="@+id/widget_refresh_progress"
                 style="?android:attr/progressBarStyleSmall"
                 android:layout_width="16dp"
                 android:layout_height="16dp"
-                android:contentDescription="Actualizando"
-                android:indeterminate="true"
+                android:layout_gravity="center"
                 android:visibility="gone" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-            <TextView android:id="@+id/label_usd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="USD" android:textSize="11sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_usd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="..." android:textSize="19sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_trend_usd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="10sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-            <TextView android:id="@+id/label_eur" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="EUR" android:textSize="11sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_eur" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="..." android:textSize="19sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_trend_eur" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="10sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-            <TextView android:id="@+id/label_mlc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MLC" android:textSize="11sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_mlc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="..." android:textSize="19sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tv_trend_mlc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="10sp" />
-        </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <TextView
-        android:id="@+id/widget_time"
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/widget_sin_configurar"
+        android:textColor="@color/widget_text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/widget_rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text=""
-        android:textSize="9sp" />
+        android:orientation="vertical"
+        android:paddingEnd="6dp" />
 </LinearLayout>

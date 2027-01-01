@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="AlToque"
+        android:label="alTOQUE"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -37,6 +37,7 @@
 
         <receiver
             android:name=".TasasWidgetProvider"
+            android:label="@string/widget_lista_nombre"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -48,6 +49,7 @@
 
         <receiver
             android:name=".TasasSummaryWidgetProvider"
+            android:label="@string/widget_compacto_nombre"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

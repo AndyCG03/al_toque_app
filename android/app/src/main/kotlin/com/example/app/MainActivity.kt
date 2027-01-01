@@ -3,8 +3,9 @@ package com.example.app
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.os.Bundle
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -13,166 +14,91 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : FlutterActivity() {
-    private lateinit var widgetChannel: MethodChannel
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        widgetChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "com.example.app/widget"
-        )
-        widgetChannel.setMethodCallHandler { call, result ->
-            when (call.method) {
-                "updateWidget" -> {
-                    saveWidgetData(call)
-                    triggerWidgetUpdate()
-                    result.success(true)
-                }
-                        "getWidgetRates" -> {
-                    val prefs = getSharedPreferences("widget_data", Context.MODE_PRIVATE)
-                    val data = mutableMapOf<String, Any>(
-                        "usd" to (prefs.getString("usd", "...") ?: "..."),
-                        "eur" to (prefs.getString("eur", "...") ?: "..."),
-                        "mlc" to (prefs.getString("mlc", "...") ?: "..."),
-                        "trend_USD" to (prefs.getString("trend_USD", "") ?: ""),
-                        "trend_EUR" to (prefs.getString("trend_EUR", "") ?: ""),
-                        "trend_MLC" to (prefs.getString("trend_MLC", "") ?: ""),
-                        "timestamp" to prefs.getLong("last_widget_refresh", 0L)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.example.app/widget")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "nativeFetch" -> nativeFetch(
+                        call.argument<String>("url") ?: "",
+                        call.argument<String>("apiKey") ?: "",
+                        result,
                     )
-                    val fecha = prefs.getString("fecha", null)
-                    if (fecha != null && fecha.isNotEmpty()) {
-                        data["fecha"] = fecha
-                        data["hora"] = prefs.getInt("hora", 0)
-                        data["minutos"] = prefs.getInt("minutos", 0)
+                    "syncWidget" -> {
+                        guardar(call)
+                        Widgets.pintarTodos(applicationContext)
+                        result.success(true)
                     }
-                    val baseUrl = prefs.getString("base_url", null)
-                    if (!baseUrl.isNullOrEmpty()) {
-                        data["base_url"] = baseUrl
+                    "getWidgetSnapshot" -> {
+                        val prefs = WidgetData.prefs(this)
+                        result.success(
+                            mapOf(
+                                "json" to prefs.getString("snapshot_json", null),
+                                "at" to prefs.getLong("snapshot_at", 0L),
+                            ),
+                        )
                     }
-                    result.success(data)
+                    "canPinWidget" -> result.success(puedeFijar())
+                    "pinWidget" -> result.success(fijar(call.argument<Boolean>("compacto") == true))
+                    else -> result.notImplemented()
                 }
-                "nativeFetch" -> {
-                    val url = call.argument<String>("url") ?: ""
-                    val apiKey = call.argument<String>("apiKey") ?: ""
-                    nativeFetch(url, apiKey, result)
-                }
-                "pushWidgetConfig" -> {
-                    val prefs = getSharedPreferences("widget_data", Context.MODE_PRIVATE)
-                    prefs.edit().apply {
-                        val apiKey = call.argument<String>("api_key")
-                        if (apiKey != null) putString("api_key", apiKey)
-                        val baseUrl = call.argument<String>("base_url")
-                        if (!baseUrl.isNullOrBlank()) putString("base_url", baseUrl.trim())
-                        commit()
-                    }
-                    result.success(true)
-                }
-                "setWidgetColor" -> {
-                    val color = call.argument<String>("color") ?: ""
-                    getSharedPreferences("widget_data", Context.MODE_PRIVATE)
-                        .edit().putString("widget_color", color).commit()
-                    triggerWidgetUpdate()
-                    result.success(true)
-                }
-                else -> result.notImplemented()
             }
+    }
+
+    private fun guardar(call: MethodCall) {
+        val prefs = WidgetData.prefs(this)
+        val editor = prefs.edit()
+
+        // Solo se sustituyen las tasas si las de la app son más recientes que
+        // las que el widget haya descargado por su cuenta.
+        val json = call.argument<String>("snapshot")
+        val at = call.argument<Number>("snapshot_at")?.toLong() ?: 0L
+        if (json != null && at >= prefs.getLong("snapshot_at", 0L)) {
+            editor.putString("snapshot_json", json)
+            editor.putLong("snapshot_at", at)
+            editor.putBoolean("last_fetch_error", false)
         }
 
-        handleRefreshIntent(intent)
+        editor.putString("widget_currencies", call.argument<String>("favoritas"))
+        editor.putString("theme_mode", call.argument<String>("tema"))
+        call.argument<String>("api_key")?.takeIf { it.isNotBlank() }
+            ?.let { editor.putString("api_key", it) }
+        call.argument<String>("base_url")?.takeIf { it.isNotBlank() }
+            ?.let { editor.putString("base_url", it.trim()) }
+        editor.commit()
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleRefreshIntent(intent)
-    }
+    private fun puedeFijar(): Boolean =
+        Build.VERSION.SDK_INT >= 26 &&
+            AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-    }
-
-    private fun handleRefreshIntent(intent: Intent?) {
-        if (intent?.action == "com.example.app.REFRESH_WIDGET") {
-            widgetChannel.invokeMethod("refresh", null)
-        }
+    private fun fijar(compacto: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 26 || !puedeFijar()) return false
+        val clase =
+            if (compacto) TasasSummaryWidgetProvider::class.java else TasasWidgetProvider::class.java
+        return AppWidgetManager.getInstance(this)
+            .requestPinAppWidget(ComponentName(this, clase), null, null)
     }
 
     private fun nativeFetch(url: String, apiKey: String, result: MethodChannel.Result) {
+        val principal = Handler(Looper.getMainLooper())
         Thread {
-            try {
-                val conn = URL(url).openConnection() as HttpURLConnection
-                conn.requestMethod = "GET"
-                conn.setRequestProperty("x-api-key", apiKey)
-                conn.connectTimeout = 30000
-                conn.readTimeout = 30000
+            val respuesta: Map<String, Any> = try {
+                val conexion = URL(url).openConnection() as HttpURLConnection
+                conexion.setRequestProperty("x-api-key", apiKey)
+                conexion.connectTimeout = 25000
+                conexion.readTimeout = 25000
 
-                val code = conn.responseCode
-                val body = if (code in 200..299) {
-                    conn.inputStream.bufferedReader().use { it.readText() }
-                } else {
-                    conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                }
-                conn.disconnect()
-
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    result.success(mapOf(
-                        "statusCode" to code,
-                        "body" to body,
-                    ))
-                }
+                val codigo = conexion.responseCode
+                val flujo = if (codigo in 200..299) conexion.inputStream else conexion.errorStream
+                val cuerpo = flujo?.bufferedReader()?.use { it.readText() } ?: ""
+                conexion.disconnect()
+                mapOf("statusCode" to codigo, "body" to cuerpo)
             } catch (e: Exception) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    result.success(mapOf(
-                        "statusCode" to 0,
-                        "error" to (e.message ?: "Error desconocido"),
-                    ))
-                }
+                mapOf("statusCode" to 0, "error" to (e.message ?: "Error desconocido"))
             }
+            principal.post { result.success(respuesta) }
         }.start()
-    }
-
-    private fun saveWidgetData(call: MethodCall) {
-        val prefs = getSharedPreferences("widget_data", Context.MODE_PRIVATE)
-        prefs.edit().apply {
-            putString("usd", call.argument<String>("usd") ?: "...")
-            putString("eur", call.argument<String>("eur") ?: "...")
-            putString("mlc", call.argument<String>("mlc") ?: "...")
-            putString("trend_USD", call.argument<String>("trend_USD") ?: "")
-            putString("trend_EUR", call.argument<String>("trend_EUR") ?: "")
-            putString("trend_MLC", call.argument<String>("trend_MLC") ?: "")
-            putBoolean("is_dark", call.argument<Boolean>("is_dark") ?: false)
-            val fecha = call.argument<String>("fecha")
-            if (fecha != null) putString("fecha", fecha)
-            val hora = call.argument<Int>("hora")
-            if (hora != null) putInt("hora", hora)
-            val minutos = call.argument<Int>("minutos")
-            if (minutos != null) putInt("minutos", minutos)
-            putLong("last_widget_refresh", System.currentTimeMillis())
-            val apiKey = call.argument<String>("api_key")
-            if (apiKey != null) putString("api_key", apiKey)
-            val baseUrl = call.argument<String>("base_url")
-            if (!baseUrl.isNullOrBlank()) putString("base_url", baseUrl.trim())
-            commit()
-        }
-    }
-
-    private fun triggerWidgetUpdate() {
-        val manager = AppWidgetManager.getInstance(this)
-
-        val mainComponent = ComponentName(this, TasasWidgetProvider::class.java)
-        val mainIds = manager.getAppWidgetIds(mainComponent)
-        val mainIntent = Intent(this, TasasWidgetProvider::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, mainIds)
-        }
-        sendBroadcast(mainIntent)
-
-        val summaryComponent = ComponentName(this, TasasSummaryWidgetProvider::class.java)
-        val summaryIds = manager.getAppWidgetIds(summaryComponent)
-        val summaryIntent = Intent(this, TasasSummaryWidgetProvider::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, summaryIds)
-        }
-        sendBroadcast(summaryIntent)
     }
 }

@@ -1,9 +1,15 @@
-// lib/features/calculator/presentation/screens/calculator_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:tasas_eltoque/core/cubit/rates_cubit.dart';
-import 'package:tasas_eltoque/core/models/rate_model.dart';
+import 'package:tasas_eltoque/core/cubit/market_cubit.dart';
+import 'package:tasas_eltoque/core/cubit/prefs_cubit.dart';
+import 'package:tasas_eltoque/core/format.dart';
+import 'package:tasas_eltoque/core/models/currency.dart';
+import 'package:tasas_eltoque/core/services/local_storage_service.dart';
+import 'package:tasas_eltoque/core/theme/app_theme.dart';
+import 'package:tasas_eltoque/shared/ui.dart';
+
+const _montosRapidos = [1, 10, 50, 100, 500, 1000];
 
 class CalculatorScreen extends StatefulWidget {
   const CalculatorScreen({super.key});
@@ -13,467 +19,307 @@ class CalculatorScreen extends StatefulWidget {
 }
 
 class _CalculatorScreenState extends State<CalculatorScreen> {
-  final TextEditingController _amountController = TextEditingController();
-  String _sourceCurrency = 'USD';
-  String _targetCurrency = 'CUP';
-  double? _result;
-  RateModel? _rates;
-  List<String> _availableCurrencies = [];
+  late final LocalStorageService _storage = context.read<LocalStorageService>();
+  late final TextEditingController _monto;
+  late String _de;
+  late String _a;
+  late bool _oficial;
 
   @override
   void initState() {
     super.initState();
-    _amountController.addListener(_calculate);
+    _monto = TextEditingController(
+        text: _storage.leer<String>('calc_monto') ?? '100');
+    _de = _storage.leer<String>('calc_de') ?? 'USD';
+    _a = _storage.leer<String>('calc_a') ?? 'CUP';
+    _oficial = _storage.leer<bool>('calc_oficial') ?? false;
   }
 
   @override
   void dispose() {
-    _amountController.dispose();
+    _monto.dispose();
     super.dispose();
   }
 
-  void _updateRates(RateModel data) {
-    if (_rates == null || _rates!.date != data.date) {
-      setState(() {
-        _rates = data;
-
-        final allowed = ['CUP', 'USD', 'EUR', 'MLC'];
-        _availableCurrencies = allowed
-            .where((c) => c == 'CUP' || data.tasas.containsKey(c))
-            .toList();
-
-        if (!_availableCurrencies.contains(_sourceCurrency)) {
-          _sourceCurrency = _availableCurrencies.length > 1
-              ? _availableCurrencies[1]
-              : 'CUP';
-        }
-        if (!_availableCurrencies.contains(_targetCurrency)) {
-          _targetCurrency = 'CUP';
-        }
-        _calculate();
-      });
-    }
+  void _cambiar(VoidCallback cambio) {
+    setState(cambio);
+    _storage.guardar('calc_monto', _monto.text);
+    _storage.guardar('calc_de', _de);
+    _storage.guardar('calc_a', _a);
+    _storage.guardar('calc_oficial', _oficial);
   }
 
-  void _calculate() {
-    if (_rates == null) {
-      setState(() => _result = null);
-      return;
-    }
-    final text = _amountController.text.replaceAll(',', '.');
-    final amount = double.tryParse(text);
-    if (amount == null || amount <= 0) {
-      setState(() => _result = null);
-      return;
-    }
-
-    double resultValue;
-
-    if (_sourceCurrency == 'CUP' && _targetCurrency == 'CUP') {
-      resultValue = amount;
-    } else if (_sourceCurrency == 'CUP') {
-      final rate = _rates!.tasas[_targetCurrency]!;
-      resultValue = amount / rate;
-    } else if (_targetCurrency == 'CUP') {
-      final rate = _rates!.tasas[_sourceCurrency]!;
-      resultValue = amount * rate;
+  /// CUP por unidad de cada moneda según la base elegida.
+  Map<String, double> _tasas(MarketState state) {
+    final mapa = <String, double>{'CUP': 1};
+    if (_oficial) {
+      mapa.addAll(state.formales?.bcc ?? const {});
     } else {
-      final rateSource = _rates!.tasas[_sourceCurrency]!;
-      final rateTarget = _rates!.tasas[_targetCurrency]!;
-      resultValue = (amount * rateSource) / rateTarget;
+      for (final t in state.mercado?.tasas ?? const []) {
+        if (monedaDe(t.codigo).enCalculadora) mapa[t.codigo] = t.valor;
+      }
     }
-
-    setState(() => _result = resultValue);
-  }
-
-  void _swap() {
-    setState(() {
-      final temp = _sourceCurrency;
-      _sourceCurrency = _targetCurrency;
-      _targetCurrency = temp;
-      _calculate();
-    });
+    return mapa;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final state = context.watch<MarketCubit>().state;
+    final favoritas = context.watch<PrefsCubit>().state.favoritas;
+    final tasas = _tasas(state);
 
-    return BlocListener<RatesCubit, RatesState>(
-      listener: (context, state) {
-        if (state is RatesLoaded) {
-          _updateRates(state.data);
-        } else if (state is RatesError && state.cachedData != null) {
-          _updateRates(state.cachedData!);
+    if (tasas.length < 2) {
+      return ListView(
+        children: [
+          EstadoVacio(
+            icono: Icons.calculate_outlined,
+            titulo: 'La calculadora necesita las tasas',
+            detalle: state.error ?? 'Aparecerán en cuanto haya conexión.',
+            onReintentar: () =>
+                context.read<MarketCubit>().actualizar(forzar: true),
+          ),
+        ],
+      );
+    }
+
+    // Primero las del usuario, luego el resto.
+    final codigos = tasas.keys.toList()
+      ..sort((a, b) {
+        int peso(String c) {
+          if (c == 'CUP') return -1;
+          final i = favoritas.indexOf(c);
+          return i >= 0 ? i : 100 + ordenDe(c);
         }
-      },
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Calculadora', style: theme.textTheme.displaySmall),
-            const SizedBox(height: 8),
-            Text(
-              _rates != null ? 'Tasas del ${_rates!.date}' : 'Sin datos de tasas aún',
-              style: theme.textTheme.bodySmall,
+
+        return peso(a).compareTo(peso(b));
+      });
+
+    final de = tasas.containsKey(_de) ? _de : codigos[1];
+    final a = tasas.containsKey(_a) ? _a : 'CUP';
+    final monto = double.tryParse(_monto.text.replaceAll(',', '.')) ?? 0;
+    double convertir(String destino) => monto * tasas[de]! / tasas[destino]!;
+    final resultado = convertir(a);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Informal')),
+            ButtonSegment(value: true, label: Text('Oficial BCC')),
+          ],
+          selected: {_oficial},
+          onSelectionChanged: (s) => _cambiar(() => _oficial = s.first),
+        ),
+        const SizedBox(height: 14),
+        _lado(
+          etiqueta: 'Tienes',
+          codigo: de,
+          codigos: codigos,
+          onElegir: (c) => _cambiar(() {
+            if (c == a) _a = de;
+            _de = c;
+          }),
+          child: TextField(
+            controller: _monto,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d*')),
+              LengthLimitingTextInputFormatter(12),
+            ],
+            textAlign: TextAlign.right,
+            style: context.textos.displayMedium!
+                .copyWith(fontFeatures: kCifras),
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              hintText: '0',
+              isCollapsed: true,
             ),
-            const SizedBox(height: 28),
-
-            _buildCurrencySelector(
-              context,
-              label: 'De',
-              selected: _sourceCurrency,
-              onChanged: (value) {
-                setState(() => _sourceCurrency = value);
-                _calculate();
-              },
+            onChanged: (_) => _cambiar(() {}),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: IconButton.filled(
+              tooltip: 'Invertir',
+              style: IconButton.styleFrom(
+                backgroundColor: Marca.mango,
+                foregroundColor: Marca.tinta,
+              ),
+              onPressed: () => _cambiar(() {
+                _de = a;
+                _a = de;
+              }),
+              icon: const Icon(Icons.swap_vert_rounded),
             ),
-            const SizedBox(height: 12),
-
-            _buildAmountField(context),
-            const SizedBox(height: 16),
-
-            Center(
-              child: InkWell(
-                onTap: _swap,
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.swap_vert_rounded,
-                      size: 22,
-                      color: theme.colorScheme.primary,
+          ),
+        ),
+        _lado(
+          etiqueta: 'Recibes',
+          codigo: a,
+          codigos: codigos,
+          onElegir: (c) => _cambiar(() {
+            if (c == de) _de = a;
+            _a = c;
+          }),
+          child: InkWell(
+            onTap: () => _copiar(resultado),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      fmtMonto(resultado),
+                      style: context.textos.displayMedium!.copyWith(
+                        color: context.colores.primary,
+                        fontFeatures: kCifras,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            _buildCurrencySelector(
-              context,
-              label: 'A',
-              selected: _targetCurrency,
-              onChanged: (value) {
-                setState(() => _targetCurrency = value);
-                _calculate();
-              },
-            ),
-            const SizedBox(height: 28),
-
-            _buildResultCard(context),
-
-            const SizedBox(height: 16),
-            _buildRateInfo(context),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCurrencySelector(
-      BuildContext context, {
-        required String label,
-        required String selected,
-        required ValueChanged<String> onChanged,
-      }) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: theme.textTheme.labelMedium),
-        const SizedBox(height: 6),
-        GestureDetector(
-          onTap: () => _showCurrencyPicker(context, selected, onChanged),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: theme.colorScheme.outline, width: 1),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  selected,
-                  style: theme.textTheme.titleMedium,
-                ),
-                Icon(Icons.expand_more, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Icon(Icons.copy_rounded,
+                    size: 18, color: context.colores.onSurfaceVariant),
               ],
             ),
           ),
         ),
-      ],
-    );
-  }
-
-  void _showCurrencyPicker(BuildContext context, String current, ValueChanged<String> onChanged) {
-    final theme = Theme.of(context);
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      isScrollControlled: true,
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.6,
-          minChildSize: 0.4,
-          maxChildSize: 0.9,
-          builder: (context, scrollController) {
-            return Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Selecciona moneda',
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  Expanded(
-                    child: _availableCurrencies.isEmpty
-                        ? Center(
-                      child: Text(
-                        'No hay monedas disponibles',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    )
-                        : ListView.builder(
-                      controller: scrollController,
-                      shrinkWrap: true,
-                      itemCount: _availableCurrencies.length,
-                      itemBuilder: (context, index) {
-                        final currency = _availableCurrencies[index];
-                        return _CurrencyOption(
-                          currency: currency,
-                          isSelected: currency == current,
-                          onTap: () {
-                            onChanged(currency);
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildAmountField(BuildContext context) {
-    final theme = Theme.of(context);
-    return TextField(
-      controller: _amountController,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-      ],
-      style: theme.textTheme.titleLarge?.copyWith(fontSize: 22),
-      decoration: InputDecoration(
-        labelText: 'Cantidad',
-        prefixIcon: const Icon(Icons.attach_money_rounded),
-        filled: true,
-        fillColor: theme.colorScheme.surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: theme.colorScheme.outline, width: 1),
+        const SizedBox(height: 10),
+        Text(
+          '1 ${monedaDe(de).corto} = '
+          '${fmtMonto(tasas[de]! / tasas[a]!)} ${monedaDe(a).corto}',
+          textAlign: TextAlign.center,
+          style: context.textos.labelMedium,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: theme.colorScheme.outline, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: theme.colorScheme.primary, width: 2),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResultCard(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasResult = _result != null && _amountController.text.isNotEmpty;
-    final resultValue = _result ?? 0.0;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: hasResult
-            ? theme.colorScheme.primaryContainer
-            : theme.colorScheme.surfaceVariant.withOpacity(0.4),
-        borderRadius: BorderRadius.circular(16),
-        border: !hasResult
-            ? Border.all(
-          color: theme.colorScheme.outline,
-          style: BorderStyle.solid,
-          width: 1,
-        )
-            : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Resultado',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: hasResult ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (hasResult) ...[
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _formatResult(resultValue),
-                style: theme.textTheme.displayMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final n in _montosRapidos)
+              ActionChip(
+                label: Text('$n'),
+                onPressed: () => _cambiar(() => _monto.text = '$n'),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _targetCurrency,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary.withOpacity(0.7),
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 12),
-            Center(
-              child: Text(
-                'Ingresa un monto para ver el resultado',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRateInfo(BuildContext context) {
-    if (_rates == null) return const SizedBox();
-    final theme = Theme.of(context);
-
-    String rateInfo = '';
-    if (_sourceCurrency != 'CUP' && _rates!.tasas.containsKey(_sourceCurrency)) {
-      rateInfo = '1 $_sourceCurrency = ${_rates!.tasas[_sourceCurrency]!.toStringAsFixed(2)} CUP';
-    }
-    if (_targetCurrency != 'CUP' && _rates!.tasas.containsKey(_targetCurrency)) {
-      final extra = '1 $_targetCurrency = ${_rates!.tasas[_targetCurrency]!.toStringAsFixed(2)} CUP';
-      rateInfo = rateInfo.isEmpty ? extra : '$rateInfo  |  $extra';
-    }
-
-    if (rateInfo.isEmpty) return const SizedBox();
-
-    return Text(
-      rateInfo,
-      style: theme.textTheme.labelSmall,
-      textAlign: TextAlign.center,
-    );
-  }
-
-  String _formatResult(double value) {
-    if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(4)}M';
-    if (value >= 1000) return value.toStringAsFixed(2);
-    if (value < 0.0001) return value.toStringAsFixed(8);
-    if (value < 1) return value.toStringAsFixed(6);
-    return value.toStringAsFixed(2);
-  }
-}
-
-// ─── CURRENCY OPTION WIDGET ─────────────────────────────────────────────────
-
-class _CurrencyOption extends StatelessWidget {
-  final String currency;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _CurrencyOption({
-    required this.currency,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  static const Map<String, String> _names = {
-    'CUP': 'Peso Cubano',
-    'USD': 'Dólar Estadounidense',
-    'MLC': 'Moneda Libre de Conversión',
-    'EUR': 'Euro',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? theme.colorScheme.primaryContainer
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        ),
+        TituloSeccion(
+          '${fmtMonto(monto)} ${monedaDe(de).corto} en otras monedas',
+        ),
+        Card(
+          child: Column(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    currency,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: isSelected ? theme.colorScheme.primary : null,
-                    ),
+              for (final c in codigos.where((c) => c != de))
+                ListTile(
+                  leading: MonedaBadge(c, size: 36),
+                  title: Text(monedaDe(c).corto,
+                      style: context.textos.titleSmall),
+                  trailing: Text(
+                    fmtMonto(convertir(c)),
+                    style: context.textos.titleMedium!
+                        .copyWith(fontFeatures: kCifras),
                   ),
-                  Text(
-                    _names[currency] ?? currency,
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ],
-              ),
-              if (isSelected)
-                Icon(Icons.check_rounded, color: theme.colorScheme.primary, size: 20),
+                  selected: c == a,
+                  onTap: () => _cambiar(() => _a = c),
+                ),
             ],
           ),
         ),
+        NotaFuente(
+          texto: _oficial
+              ? 'Tasa oficial del BCC, vía elTOQUE.'
+              : 'Mercado informal según elTOQUE. Valores de referencia.',
+        ),
+      ],
+    );
+  }
+
+  Future<void> _copiar(double valor) async {
+    await Clipboard.setData(ClipboardData(text: fmtMonto(valor)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Resultado copiado')));
+  }
+
+  Widget _lado({
+    required String etiqueta,
+    required String codigo,
+    required List<String> codigos,
+    required ValueChanged<String> onElegir,
+    required Widget child,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(etiqueta, style: context.textos.labelSmall),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _elegir(codigos, codigo, onElegir),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Row(
+                      children: [
+                        MonedaBadge(codigo, size: 38),
+                        const SizedBox(width: 8),
+                        Text(monedaDe(codigo).corto,
+                            style: context.textos.titleMedium),
+                        const Icon(Icons.expand_more_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: child),
+              ],
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _elegir(
+    List<String> codigos,
+    String actual,
+    ValueChanged<String> onElegir,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final elegido = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          for (final c in codigos)
+            ListTile(
+              leading: MonedaBadge(c, size: 36),
+              title: Text(monedaDe(c).corto, style: context.textos.titleSmall),
+              subtitle: Text(monedaDe(c).nombre),
+              trailing: c == actual ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(context, c),
+            ),
+        ],
+      ),
+    );
+    if (elegido != null) onElegir(elegido);
   }
 }

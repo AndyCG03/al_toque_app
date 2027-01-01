@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_lista_nombre">Lista de tasas</string>
+    <string name="widget_lista_desc">Tus monedas con su cambio frente a ayer. Estíralo para ver más.</string>
+    <string name="widget_compacto_nombre">Tasas en una línea</string>
+    <string name="widget_compacto_desc">De una a cuatro monedas en una sola fila.</string>
+    <string name="widget_sin_datos">Toca ↻ para cargar las tasas</string>
+    <string name="widget_sin_configurar">Abre alTOQUE para empezar</string>
+    <string name="widget_actualizar">Actualizar tasas</string>
+</resources>
