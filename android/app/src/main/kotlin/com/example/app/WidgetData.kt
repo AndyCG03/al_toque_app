@@ -67,14 +67,18 @@ object WidgetData {
     }
 
     private fun fila(codigo: String, tasa: JSONObject): Fila {
-        val cambio = tasa.optDouble("variacion", 0.0).takeUnless { it.isNaN() } ?: 0.0
+        val nombre = ETIQUETAS[codigo] ?: codigo
+        val valor = numero(tasa.getDouble("valor"))
+        // Sin dato de ayer (Zelle) no hay cambio que mostrar: "=" sería inventarlo.
+        if (tasa.isNull("variacion")) return Fila(nombre, valor, "", 0)
+        val cambio = tasa.getDouble("variacion")
         val signo = if (cambio > 0) 1 else if (cambio < 0) -1 else 0
         val texto = when (signo) {
             1 -> "▲ ${numero(cambio)}"
             -1 -> "▼ ${numero(-cambio)}"
             else -> "="
         }
-        return Fila(ETIQUETAS[codigo] ?: codigo, numero(tasa.getDouble("valor")), texto, signo)
+        return Fila(nombre, valor, texto, signo)
     }
 
     /** 970, 1,002.50, 54.19 */

@@ -177,7 +177,8 @@ class _PanelHistoricoState extends State<PanelHistorico> {
         dato(
           'En $_dias días',
           '${fmtVariacion(double.parse(cambio.toStringAsFixed(2)))} '
-              '(${pct.abs().toStringAsFixed(1)}%)',
+              '(${cambio > 0 ? '+' : cambio < 0 ? '-' : ''}'
+              '${pct.abs().toStringAsFixed(1)}%)',
           cambio == 0
               ? null
               : cambio > 0

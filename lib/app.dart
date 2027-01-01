@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tasas_eltoque/core/config.dart';
@@ -46,6 +47,10 @@ class TasasApp extends StatelessWidget {
             locale: const Locale('es'),
             supportedLocales: const [Locale('es')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: barrasSistema(Theme.of(context).colorScheme),
+              child: child!,
+            ),
             home: const _Raiz(),
           ),
         ),

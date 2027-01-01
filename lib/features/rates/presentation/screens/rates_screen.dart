@@ -326,7 +326,9 @@ class _Fila extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final moneda = monedaDe(tasa.codigo);
-    final v = tasa.variacion ?? 0;
+    // La línea se colorea por su propia forma, no por el cambio de hoy.
+    final tendencia =
+        puntos.length < 2 ? 0.0 : puntos.last.valor - puntos.first.valor;
 
     return InkWell(
       onTap: () => _abrirDetalle(context, tasa.codigo),
@@ -370,9 +372,9 @@ class _Fila extends StatelessWidget {
             Sparkline(
               puntos,
               width: 48,
-              color: v == 0
+              color: tendencia == 0
                   ? context.colores.primary
-                  : v > 0
+                  : tendencia > 0
                       ? context.tonos.sube
                       : context.tonos.baja,
             ),

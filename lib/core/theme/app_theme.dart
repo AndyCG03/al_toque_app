@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Identidad «Ida y vuelta, al toque».
 class Marca {
@@ -8,6 +9,20 @@ class Marca {
   static const tinta = Color(0xFF0E1430);
   static const arena = Color(0xFFF5F4F0);
   static const noche = Color(0xFF0A0F24);
+}
+
+/// Barras de Android con iconos legibles sobre el fondo de la app.
+SystemUiOverlayStyle barrasSistema(ColorScheme c) {
+  final iconos =
+      c.brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: iconos,
+    statusBarBrightness: c.brightness,
+    systemNavigationBarColor: c.surface,
+    systemNavigationBarIconBrightness: iconos,
+    systemNavigationBarContrastEnforced: false,
+  );
 }
 
 /// Colores propios que Material no contempla.
@@ -140,6 +155,7 @@ class AppTheme {
         backgroundColor: fondo,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        systemOverlayStyle: barrasSistema(c),
         titleTextStyle: estilo(18, FontWeight.w800),
       ),
       cardTheme: CardThemeData(
