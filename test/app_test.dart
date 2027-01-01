@@ -4,12 +4,10 @@ import 'package:tasas_eltoque/app.dart';
 
 import 'helpers.dart';
 
-/// Deja que Hive y la API falsa terminen fuera del reloj simulado.
+/// Avanza lo suficiente para que terminen cargas y transiciones.
 Future<void> asentar(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)));
-    await tester.pump(const Duration(milliseconds: 500));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
   }
 }
 
@@ -23,8 +21,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final storage = (await tester.runAsync(almacenDePrueba))!;
-      await tester.pumpWidget(TasasApp(storage: storage, api: ApiFalsa()));
+      simularAndroid(tester);
+      await tester.pumpWidget(
+          TasasApp(storage: AlmacenEnMemoria(), api: ApiFalsa()));
       await asentar(tester);
 
       expect(find.text('Las tasas de Cuba, al toque'), findsOneWidget);
@@ -39,7 +38,8 @@ void main() {
       await tester.tap(find.text('Oficial y bancos'));
       await asentar(tester);
       expect(find.text('Banco Central de Cuba'), findsOneWidget);
-      await tester.tap(find.text('Informal'));
+      // También encabeza una columna de la tabla; el primero es el selector.
+      await tester.tap(find.text('Informal').first);
       await asentar(tester);
 
       await tester.tap(find.text('Calculadora'));
@@ -63,8 +63,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final storage = (await tester.runAsync(almacenDePrueba))!;
-    await tester.runAsync(() => storage.guardar('intro_vista', true));
+    simularAndroid(tester);
+    final storage = AlmacenEnMemoria()..datos['intro_vista'] = true;
     await tester.pumpWidget(TasasApp(storage: storage, api: ApiFalsa()));
     await asentar(tester);
 
@@ -78,8 +78,8 @@ void main() {
   });
 
   testWidgets('sin red muestra el error y permite reintentar', (tester) async {
-    final storage = (await tester.runAsync(almacenDePrueba))!;
-    await tester.runAsync(() => storage.guardar('intro_vista', true));
+    simularAndroid(tester);
+    final storage = AlmacenEnMemoria()..datos['intro_vista'] = true;
     await tester.pumpWidget(TasasApp(
       storage: storage,
       api: ApiFalsa(error: 'Sin conexión. Revisa tu internet.'),
